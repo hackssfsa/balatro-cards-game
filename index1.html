@@ -7,6 +7,60 @@
     <title>Balatro</title>
     <base href="https://cdn.jsdelivr.net/gh/reeyuki/yukios-games@main/gnmath/balatro/">
     <link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/gh/reeyuki/yukios-games@main/gnmath/balatro/theme/love.css">
+
+    <!-- INTERCEPTOR EN TIEMPO REAL (CAPTURA EL GUARDADO SIN TRABAR EL JUEGO) -->
+    <script>
+    (function() {
+        window.__balatroCache = {};
+        window.__balatroDBName = null;
+
+        function toB64(buf) {
+            const u8 = new Uint8Array(buf);
+            let s = '';
+            for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
+            return btoa(s);
+        }
+
+        // Intercepta las escrituras de Love.js en IndexedDB sin tocar el rendimiento
+        const origOpen = indexedDB.open.bind(indexedDB);
+        indexedDB.open = function(name, version) {
+            const req = version !== undefined ? origOpen(name, version) : origOpen(name);
+            req.addEventListener('success', function(e) {
+                const db = e.target.result;
+                if (db.objectStoreNames.contains('FILE_DATA')) {
+                    window.__balatroDBName = db.name;
+                    const origTx = db.transaction.bind(db);
+                    db.transaction = function(stores, mode) {
+                        const tx = origTx(stores, mode);
+                        if (mode === 'readwrite') {
+                            const origStore = tx.objectStore.bind(tx);
+                            tx.objectStore = function(sName) {
+                                const st = origStore(sName);
+                                if (sName === 'FILE_DATA') {
+                                    const origPut = st.put.bind(st);
+                                    st.put = function(val, key) {
+                                        if (typeof key === 'string' && key.endsWith('.jkr') && val && val.contents) {
+                                            window.__balatroCache[key] = {
+                                                t: val.timestamp ? new Date(val.timestamp).getTime() : Date.now(),
+                                                m: val.mode || 33206,
+                                                b64: toB64(val.contents)
+                                            };
+                                        }
+                                        return origPut(val, key);
+                                    };
+                                }
+                                return st;
+                            };
+                        }
+                        return tx;
+                    };
+                }
+            });
+            return req;
+        };
+    })();
+    </script>
+
     <style>
       * {
         box-sizing: border-box;
@@ -242,7 +296,7 @@
     <script type="text/javascript" src="https://cdn.jsdelivr.net/gh/reeyuki/yukios-games@main/gnmath/balatro/game.js"></script>
     <script async type="text/javascript" src="https://cdn.jsdelivr.net/gh/reeyuki/yukios-games@main/gnmath/balatro/love.js" onload="applicationLoad(this)"></script>
 
-    <!-- LÓGICA DE GUARDADO REAL PARA LOVE.JS (BALATRO) -->
+    <!-- BOTONES SAVE / LOAD / OJO -->
     <script>
     (function() {
         const eye = document.getElementById('balatro-eye');
@@ -259,216 +313,14 @@
             msg.style.setProperty('display', 'block', 'important');
             setTimeout(() => {
                 msg.style.setProperty('display', 'none', 'important');
-            }, 2500);
+            }, 2200);
         }
 
-        // Ocultar / Mostrar menú con el ojo
-        eye.addEventListener('mousedown', function(e) {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            abierto = !abierto;
-            if (abierto) {
-                panel.style.setProperty('display', 'flex', 'important');
-                eye.textContent = '👁️';
-            } else {
-                panel.style.setProperty('display', 'none', 'important');
-                eye.textContent = '👁️‍🗨️';
-            }
-        }, true);
-
-        // Recorre recursivamente la carpeta /home/web_user/.local/share/love en la RAM de Emscripten
-        function leerArchivosLove(fs, ruta, mapa) {
-            try {
-                const entradas = fs.readdir(ruta);
-                for (const nombre of entradas) {
-                    if (nombre === '.' || nombre === '..') continue;
-                    const rutaCompleta = ruta + '/' + nombre;
-                    const stat = fs.stat(rutaCompleta);
-                    if (fs.isDir(stat.mode)) {
-                        leerArchivosLove(fs, rutaCompleta, mapa);
-                    } else if (fs.isFile(stat.mode)) {
-                        const bytes = fs.readFile(rutaCompleta);
-                        mapa[rutaCompleta] = Array.from(bytes);
-                    }
-                }
-            } catch (e) {}
+        function fromB64(b64) {
+            const s = atob(b64);
+            const u8 = new Uint8Array(s.length);
+            for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i);
+            return u8;
         }
 
-        // Crea carpetas recursivamente en la RAM de Emscripten
-        function asegurarDirectorio(fs, rutaArchivo) {
-            const partes = rutaArchivo.split('/');
-            partes.pop();
-            let actual = '';
-            for (const p of partes) {
-                if (!p) continue;
-                actual += '/' + p;
-                try { fs.mkdir(actual); } catch (e) {}
-            }
-        }
-
-        // SAVE: Extrae los archivos .jkr directamente de la memoria del juego
-        saveBtn.addEventListener('mousedown', async function(e) {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            avisar("Guardando...");
-
-            try {
-                const fs = (typeof FS !== 'undefined') ? FS : (window.Module && window.Module.FS ? window.Module.FS : null);
-                const respaldo = { loveFiles: {}, local: {}, idb: [] };
-                let total = 0;
-
-                // 1. Leer directamente de la memoria RAM de Love2D (archivos .jkr de Balatro)
-                if (fs) {
-                    leerArchivosLove(fs, '/home/web_user/.local/share/love', respaldo.loveFiles);
-                    total += Object.keys(respaldo.loveFiles).length;
-                    if (fs.syncfs) {
-                        await new Promise(r => fs.syncfs(false, r));
-                    }
-                }
-
-                // 2. Respaldar localStorage
-                for (let i = 0; i < localStorage.length; i++) {
-                    const k = localStorage.key(i);
-                    respaldo.local[k] = localStorage.getItem(k);
-                    total++;
-                }
-
-                // 3. Respaldar IndexedDB
-                if (indexedDB.databases) {
-                    const dbs = await indexedDB.databases();
-                    for (const info of dbs) {
-                        if (!info.name) continue;
-                        const dbData = await new Promise((resolve) => {
-                            const req = indexedDB.open(info.name);
-                            req.onsuccess = (ev) => {
-                                const db = ev.target.result;
-                                const stores = Array.from(db.objectStoreNames);
-                                if (!stores.length) return resolve(null);
-                                const tx = db.transaction(stores, 'readonly');
-                                const dump = { name: info.name, version: db.version, stores: {} };
-                                stores.forEach(sName => {
-                                    const st = tx.objectStore(sName);
-                                    const keysReq = st.getAllKeys();
-                                    const valsReq = st.getAll();
-                                    tx.addEventListener('complete', () => {
-                                        dump.stores[sName] = keysReq.result.map((k, idx) => {
-                                            total++;
-                                            const v = valsReq.result[idx];
-                                            if (v && v.contents instanceof Uint8Array) {
-                                                return { k, v: { ...v, contents: Array.from(v.contents), isUint8: true } };
-                                            }
-                                            return { k, v };
-                                        });
-                                    });
-                                });
-                                tx.oncomplete = () => resolve(dump);
-                            };
-                            req.onerror = () => resolve(null);
-                        });
-                        if (dbData) respaldo.idb.push(dbData);
-                    }
-                }
-
-                const blob = new Blob([JSON.stringify(respaldo)], { type: "application/json" });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement("a");
-                a.href = url;
-                a.download = "balatro_save.json";
-                document.body.appendChild(a);
-                a.click();
-                document.body.removeChild(a);
-                URL.revokeObjectURL(url);
-
-                avisar("Saved (" + total + ")");
-            } catch (err) {
-                avisar("Error Save");
-            }
-        }, true);
-
-        // LOAD: Inyecta los archivos .jkr directamente en la memoria del juego y recarga
-        loadBtn.addEventListener('mousedown', function(e) {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            fileIn.click();
-        }, true);
-
-        fileIn.addEventListener('change', function(event) {
-            const file = event.target.files[0];
-            if (!file) return;
-
-            const reader = new FileReader();
-            reader.onload = async function(e) {
-                try {
-                    const respaldo = JSON.parse(e.target.result);
-                    const fs = (typeof FS !== 'undefined') ? FS : (window.Module && window.Module.FS ? window.Module.FS : null);
-
-                    // 1. Restaurar localStorage
-                    if (respaldo.local) {
-                        for (const k in respaldo.local) {
-                            localStorage.setItem(k, respaldo.local[k]);
-                        }
-                    }
-
-                    // 2. Restaurar IndexedDB
-                    if (respaldo.idb) {
-                        for (const dbDump of respaldo.idb) {
-                            await new Promise((resolve) => {
-                                const req = indexedDB.open(dbDump.name, dbDump.version || 1);
-                                req.onupgradeneeded = (ev) => {
-                                    const db = ev.target.result;
-                                    for (const sName in dbDump.stores) {
-                                        if (!db.objectStoreNames.contains(sName)) {
-                                            db.createObjectStore(sName);
-                                        }
-                                    }
-                                };
-                                req.onsuccess = (ev) => {
-                                    const db = ev.target.result;
-                                    const storeNames = Object.keys(dbDump.stores).filter(s => db.objectStoreNames.contains(s));
-                                    if (!storeNames.length) return resolve();
-                                    const tx = db.transaction(storeNames, 'readwrite');
-                                    storeNames.forEach(sName => {
-                                        const st = tx.objectStore(sName);
-                                        st.clear();
-                                        dbDump.stores[sName].forEach(entry => {
-                                            let val = entry.v;
-                                            if (val && val.isUint8) {
-                                                val = {
-                                                    timestamp: new Date(val.timestamp),
-                                                    mode: val.mode,
-                                                    contents: new Uint8Array(val.contents)
-                                                };
-                                            }
-                                            st.put(val, entry.k);
-                                        });
-                                    });
-                                    tx.oncomplete = () => resolve();
-                                };
-                                req.onerror = () => resolve();
-                            });
-                        }
-                    }
-
-                    // 3. Escribir directamente en la RAM de Love2D y sincronizar hacia IndexedDB
-                    if (fs && respaldo.loveFiles) {
-                        for (const ruta in respaldo.loveFiles) {
-                            asegurarDirectorio(fs, ruta);
-                            fs.writeFile(ruta, new Uint8Array(respaldo.loveFiles[ruta]));
-                        }
-                        if (fs.syncfs) {
-                            await new Promise(r => fs.syncfs(false, r));
-                        }
-                    }
-
-                    avisar("Cargado!");
-                    setTimeout(() => location.reload(), 600);
-                } catch (err) {
-                    avisar("Error Load");
-                }
-            };
-            reader.readAsText(file);
-        });
-    })();
-    </script>
-  </body>
-</html>
+        // Ocultar / Mostrar
