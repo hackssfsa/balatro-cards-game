@@ -373,29 +373,33 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Hollow Knight - Sistema de Guardado</title>
+    <title>Balatro - Sistema de Guardado</title>
     <style>
-        /* Estilos generales de fondo para simular el ambiente del juego */
-        body {
+        /* Pantalla completa sin bordes ni barras de desplazamiento */
+        html, body {
             margin: 0;
             padding: 0;
+            width: 100%;
+            height: 100%;
             background-color: #0b0d13;
-            color: #e2e8f0;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            height: 100vh;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
             overflow: hidden;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        /* Contenedor del juego para que ocupe toda la pantalla */
+        #game-container {
+            width: 100vw;
+            height: 100vh;
+            border: none;
+            display: block;
         }
 
         /* --- CONTENEDOR SUPERIOR DERECHO --- */
-        #hk-save-wrapper {
+        #balatro-save-wrapper {
             position: fixed;
-            top: 20px;
-            right: 20px;
-            z-index: 9999;
+            top: 15px;
+            right: 15px;
+            z-index: 99999;
             display: flex;
             flex-direction: column;
             align-items: flex-end;
@@ -415,7 +419,7 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            box-shadow: 0 0 10px rgba(165, 180, 252, 0.2);
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.6);
             transition: all 0.3s ease;
         }
 
@@ -446,7 +450,7 @@
             pointer-events: none;
         }
 
-        /* Estilo de los botones de Hollow Knight */
+        /* Estilo de los botones */
         .hk-btn {
             background: linear-gradient(180deg, #1e2536 0%, #111520 100%);
             color: #f8fafc;
@@ -476,76 +480,126 @@
         #notificacion {
             font-size: 12px;
             color: #93c5fd;
+            background: rgba(0, 0, 0, 0.75);
+            padding: 3px 8px;
+            border-radius: 4px;
             text-align: right;
-            height: 16px;
             text-shadow: 0 0 8px rgba(147, 197, 253, 0.6);
             opacity: 0;
             transition: opacity 0.3s ease;
-        }
-
-        /* --- ÁREA DE PRUEBA (Simulación de datos del juego) --- */
-        .demo-area {
-            text-align: center;
-            background: rgba(255, 255, 255, 0.03);
-            padding: 30px;
-            border-radius: 12px;
-            border: 1px solid #1e293b;
-        }
-        .demo-area button {
-            margin: 5px;
-            padding: 8px 12px;
-            cursor: pointer;
+            pointer-events: none;
         }
     </style>
 </head>
 <body>
 
     <!-- MENÚ FLOTANTE SUPERIOR DERECHO -->
-    <div id="hk-save-wrapper">
+    <div id="balatro-save-wrapper">
         <!-- Botón para ocultar/mostrar -->
         <button id="toggle-btn" title="Ocultar / Mostrar menú" onclick="alternarMenu()">👁️</button>
         
         <!-- Contenedor de botones -->
         <div id="save-panel">
-            <button class="hk-btn" onclick="guardarPartida()">Guardar</button>
-            <button class="hk-btn" onclick="cargarPartida()">Load</button>
+            <button class="hk-btn" onclick="guardarBalatro()">Guardar</button>
+            <button class="hk-btn" onclick="document.getElementById('balatro-file').click()">Load</button>
+            <input type="file" id="balatro-file" accept=".json" style="display:none" onchange="cargarBalatro(event)">
         </div>
 
         <!-- Mensaje de confirmación -->
         <div id="notificacion"></div>
     </div>
 
-    <!-- SIMULACIÓN DE DATOS DE HOLLOW KNIGHT PARA PROBAR QUE FUNCIONA -->
-    <div class="demo-area">
-        <h2>Estado del Caballero (Prueba)</h2>
-        <p>Geo: <strong id="geo-display">0</strong></p>
-        <p>Máscaras de Vida: <strong id="vida-display">5</strong></p>
-        <p>Zona: <strong id="zona-display">Bocasucia</strong></p>
-        <br>
-        <button onclick="cambiarDatos()">Simular avance en el juego (+100 Geo)</button>
-    </div>
+    <!-- AQUÍ VA EL CÓDIGO DE TU JUEGO BALATRO (puedes dejar el <iframe> o el <canvas> que ya tenías) -->
+    <!-- Ejemplo si usabas un iframe: cambia "URL_DE_TU_BALATRO" por el enlace o archivo que pusiste antes -->
+    <iframe id="game-container" src="URL_DE_TU_BALATRO" allowfullscreen></iframe>
 
     <script>
-        // Estado actual del juego (ejemplo)
-        let estadoJuego = {
-            geo: 0,
-            vida: 5,
-            zona: "Bocasucia"
-        };
-
-        // Función para ocultar o mostrar el panel de Guardar/Load
+        // Ocultar o mostrar el panel
         function alternarMenu() {
             const panel = document.getElementById('save-panel');
             const btn = document.getElementById('toggle-btn');
-            
             panel.classList.toggle('oculto');
-            
-            // Cambia el ícono dependiendo de si está oculto o visible
-            if (panel.classList.contains('oculto')) {
-                btn.innerHTML = '👁️‍🗨️'; // Ícono cerrado/oculto
-            } else {
-                btn.innerHTML = '👁️'; // Ícono visible
+            btn.innerHTML = panel.classList.contains('oculto') ? '👁️‍🗨️' : '👁️';
+        }
+
+        // Mostrar mensaje temporal
+        function mostrarMensaje(texto) {
+            const notif = document.getElementById('notificacion');
+            notif.textContent = texto;
+            notif.style.opacity = '1';
+            setTimeout(() => { notif.style.opacity = '0'; }, 2500);
+        }
+
+        // GUARDAR: Exporta todo el progreso de Balatro (IndexedDB de Love2D/Emscripten + localStorage)
+        async function guardarBalatro() {
+            try {
+                const respaldo = { local: {}, idb: [] };
+
+                // 1. Respaldar localStorage
+                for (let i = 0; i < localStorage.length; i++) {
+                    const k = localStorage.key(i);
+                    respaldo.local[k] = localStorage.getItem(k);
+                }
+
+                // 2. Respaldar IndexedDB (donde Balatro/Love.js guarda perfiles P1, comodines y partidas)
+                if (indexedDB.databases) {
+                    const dbs = await indexedDB.databases();
+                    for (const info of dbs) {
+                        if (!info.name) continue;
+                        const dbData = await new Promise((resolve) => {
+                            const req = indexedDB.open(info.name);
+                            req.onsuccess = (e) => {
+                                const db = e.target.result;
+                                const stores = Array.from(db.objectStoreNames);
+                                if (!stores.length) return resolve(null);
+                                const tx = db.transaction(stores, 'readonly');
+                                const dump = { name: info.name, stores: {} };
+                                stores.forEach(sName => {
+                                    const st = tx.objectStore(sName);
+                                    const keysReq = st.getAllKeys();
+                                    const valsReq = st.getAll();
+                                    tx.addEventListener('complete', () => {
+                                        dump.stores[sName] = keysReq.result.map((k, idx) => {
+                                            const v = valsReq.result[idx];
+                                            if (v && v.contents instanceof Uint8Array) {
+                                                return { k, v: { ...v, contents: Array.from(v.contents), isUint8: true } };
+                                            }
+                                            return { k, v };
+                                        });
+                                    });
+                                });
+                                tx.oncomplete = () => resolve(dump);
+                            };
+                            req.onerror = () => resolve(null);
+                        });
+                        if (dbData) respaldo.idb.push(dbData);
+                    }
+                }
+
+                // Descargar archivo de guardado
+                const blob = new Blob([JSON.stringify(respaldo)], { type: "application/json" });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = "balatro_save.json";
+                a.click();
+                URL.revokeObjectURL(url);
+
+                mostrarMensaje('Partida de Balatro guardada.');
+            } catch (err) {
+                mostrarMensaje('Error al guardar.');
             }
         }
 
-        //
+        // LOAD: Carga el archivo balatro_save.json y reinicia para aplicar el perfil P1
+        function cargarBalatro(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = async function(e) {
+                try {
+                    const respaldo = JSON.parse(e.target.result);
+
+                    if (respaldo.local) {
+                        for (const k in respaldo.local) {
