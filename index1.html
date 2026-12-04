@@ -368,93 +368,6 @@
   
 
 </body></html>
-<!-- MENÚ GUARDAR / LOAD PARA BALATRO (SIN IFRAME Y CON OCULTADO REAL) -->
-<style>
-    #balatro-menu-box {
-        position: fixed !important;
-        top: 12px !important;
-        right: 12px !important;
-        z-index: 2147483647 !important;
-        display: flex !important;
-        flex-direction: column !important;
-        align-items: flex-end !important;
-        gap: 6px !important;
-        font-family: sans-serif !important;
-        pointer-events: auto !important;
-    }
-
-    #balatro-eye-btn {
-        background: rgba(15, 18, 28, 0.9) !important;
-        color: #ffffff !important;
-        border: 1px solid #64748b !important;
-        border-radius: 50% !important;
-        width: 30px !important;
-        height: 30px !important;
-        cursor: pointer !important;
-        font-size: 14px !important;
-        display: flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-        padding: 0 !important;
-        box-shadow: 0 2px 8px rgba(0,0,0,0.7) !important;
-    }
-
-    #balatro-eye-btn:hover {
-        border-color: #ffffff !important;
-        background: #1e293b !important;
-    }
-
-    #balatro-buttons-panel {
-        background: rgba(12, 15, 23, 0.92) !important;
-        border: 1px solid #64748b !important;
-        border-radius: 6px !important;
-        padding: 8px !important;
-        display: flex !important;
-        flex-direction: column !important;
-        gap: 6px !important;
-        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.8) !important;
-    }
-
-    .balatro-action-btn {
-        background: #1e2536 !important;
-        color: #f8fafc !important;
-        border: 1px solid #475569 !important;
-        padding: 6px 12px !important;
-        border-radius: 4px !important;
-        cursor: pointer !important;
-        font-size: 11px !important;
-        font-weight: bold !important;
-        text-transform: uppercase !important;
-        min-width: 85px !important;
-    }
-
-    .balatro-action-btn:hover {
-        border-color: #ffffff !important;
-        background: #2a344d !important;
-    }
-
-    #balatro-toast {
-        font-size: 11px !important;
-        color: #93c5fd !important;
-        background: rgba(0, 0, 0, 0.85) !important;
-        padding: 3px 6px !important;
-        border-radius: 4px !important;
-        display: none;
-    }
-</style>
-
-<div id="balatro-menu-box">
-    <button id="balatro-eye-btn" type="button" title="Ocultar / Mostrar">👁️</button>
-    
-    <div id="balatro-buttons-panel">
-        <button id="btn-balatro-save" class="balatro-action-btn" type="button">Guardar</button>
-        <button id="btn-balatro-load" class="balatro-action-btn" type="button">Load</button>
-        <input type="file" id="input-balatro-file" accept=".json" style="display:none !important;">
-    </div>
-
-    <div id="balatro-toast"></div>
-</div>
-
 <script>
 (function() {
     const eyeBtn = document.getElementById('balatro-eye-btn');
@@ -471,10 +384,10 @@
         toast.style.setProperty('display', 'block', 'important');
         setTimeout(() => {
             toast.style.setProperty('display', 'none', 'important');
-        }, 2200);
+        }, 3000);
     }
 
-    // Ocultar / Mostrar usando display: none !important para que nada lo bloquee
+    // Ocultar / Mostrar menú
     eyeBtn.addEventListener('click', function(e) {
         e.stopPropagation();
         visible = !visible;
@@ -487,15 +400,34 @@
         }
     });
 
-    // Guardar progreso de Balatro (IndexedDB + localStorage)
+    // Sincroniza la memoria RAM de Love.js con el navegador si FS está disponible
+    function sincronizarLoveJS() {
+        return new Promise((resolve) => {
+            if (typeof FS !== 'undefined' && FS.syncfs) {
+                FS.syncfs(false, function() { resolve(); });
+            } else if (window.Module && window.Module.FS && window.Module.FS.syncfs) {
+                window.Module.FS.syncfs(false, function() { resolve(); });
+            } else {
+                resolve();
+            }
+        });
+    }
+
+    // GUARDAR
     saveBtn.addEventListener('click', async function(e) {
         e.stopPropagation();
+        avisar("Sincronizando...");
+        
         try {
+            await sincronizarLoveJS();
+
             const respaldo = { local: {}, idb: [] };
+            let archivosEncontrados = 0;
 
             for (let i = 0; i < localStorage.length; i++) {
                 const k = localStorage.key(i);
                 respaldo.local[k] = localStorage.getItem(k);
+                archivosEncontrados++;
             }
 
             if (indexedDB.databases) {
@@ -509,13 +441,14 @@
                             const stores = Array.from(db.objectStoreNames);
                             if (!stores.length) return resolve(null);
                             const tx = db.transaction(stores, 'readonly');
-                            const dump = { name: info.name, stores: {} };
+                            const dump = { name: info.name, version: db.version, stores: {} };
                             stores.forEach(sName => {
                                 const st = tx.objectStore(sName);
                                 const keysReq = st.getAllKeys();
                                 const valsReq = st.getAll();
                                 tx.addEventListener('complete', () => {
                                     dump.stores[sName] = keysReq.result.map((k, idx) => {
+                                        archivosEncontrados++;
                                         const v = valsReq.result[idx];
                                         if (v && v.contents instanceof Uint8Array) {
                                             return { k, v: { ...v, contents: Array.from(v.contents), isUint8: true } };
@@ -537,21 +470,23 @@
             const a = document.createElement("a");
             a.href = url;
             a.download = "balatro_save.json";
+            document.body.appendChild(a);
             a.click();
+            document.body.removeChild(a);
             URL.revokeObjectURL(url);
-            avisar("Partida guardada");
+
+            avisar("Guardado (" + archivosEncontrados + " datos)");
         } catch (err) {
             avisar("Error al guardar");
         }
     });
 
-    // Abrir selector de archivo
+    // LOAD
     loadBtn.addEventListener('click', function(e) {
         e.stopPropagation();
         fileInput.click();
     });
 
-    // Cargar archivo y recargar el juego
     fileInput.addEventListener('change', function(event) {
         const file = event.target.files[0];
         if (!file) return;
@@ -570,7 +505,15 @@
                 if (respaldo.idb) {
                     for (const dbDump of respaldo.idb) {
                         await new Promise((resolve) => {
-                            const req = indexedDB.open(dbDump.name);
+                            const req = indexedDB.open(dbDump.name, dbDump.version || 1);
+                            req.onupgradeneeded = (ev) => {
+                                const db = ev.target.result;
+                                for (const sName in dbDump.stores) {
+                                    if (!db.objectStoreNames.contains(sName)) {
+                                        db.createObjectStore(sName);
+                                    }
+                                }
+                            };
                             req.onsuccess = (ev) => {
                                 const db = ev.target.result;
                                 const storeNames = Object.keys(dbDump.stores).filter(s => db.objectStoreNames.contains(s));
@@ -578,6 +521,7 @@
                                 const tx = db.transaction(storeNames, 'readwrite');
                                 storeNames.forEach(sName => {
                                     const st = tx.objectStore(sName);
+                                    st.clear();
                                     dbDump.stores[sName].forEach(entry => {
                                         let val = entry.v;
                                         if (val && val.isUint8) {
@@ -597,8 +541,8 @@
                     }
                 }
 
-                avisar("Cargando...");
-                setTimeout(() => location.reload(), 600);
+                avisar("Cargando partida...");
+                setTimeout(() => location.reload(), 800);
             } catch (err) {
                 avisar("Archivo inválido");
             }
