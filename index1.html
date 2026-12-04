@@ -7,60 +7,6 @@
     <title>Balatro</title>
     <base href="https://cdn.jsdelivr.net/gh/reeyuki/yukios-games@main/gnmath/balatro/">
     <link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/gh/reeyuki/yukios-games@main/gnmath/balatro/theme/love.css">
-
-    <!-- INTERCEPTOR EN TIEMPO REAL (CAPTURA EL GUARDADO SIN TRABAR EL JUEGO) -->
-    <script>
-    (function() {
-        window.__balatroCache = {};
-        window.__balatroDBName = null;
-
-        function toB64(buf) {
-            const u8 = new Uint8Array(buf);
-            let s = '';
-            for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
-            return btoa(s);
-        }
-
-        // Intercepta las escrituras de Love.js en IndexedDB sin tocar el rendimiento
-        const origOpen = indexedDB.open.bind(indexedDB);
-        indexedDB.open = function(name, version) {
-            const req = version !== undefined ? origOpen(name, version) : origOpen(name);
-            req.addEventListener('success', function(e) {
-                const db = e.target.result;
-                if (db.objectStoreNames.contains('FILE_DATA')) {
-                    window.__balatroDBName = db.name;
-                    const origTx = db.transaction.bind(db);
-                    db.transaction = function(stores, mode) {
-                        const tx = origTx(stores, mode);
-                        if (mode === 'readwrite') {
-                            const origStore = tx.objectStore.bind(tx);
-                            tx.objectStore = function(sName) {
-                                const st = origStore(sName);
-                                if (sName === 'FILE_DATA') {
-                                    const origPut = st.put.bind(st);
-                                    st.put = function(val, key) {
-                                        if (typeof key === 'string' && key.endsWith('.jkr') && val && val.contents) {
-                                            window.__balatroCache[key] = {
-                                                t: val.timestamp ? new Date(val.timestamp).getTime() : Date.now(),
-                                                m: val.mode || 33206,
-                                                b64: toB64(val.contents)
-                                            };
-                                        }
-                                        return origPut(val, key);
-                                    };
-                                }
-                                return st;
-                            };
-                        }
-                        return tx;
-                    };
-                }
-            });
-            return req;
-        };
-    })();
-    </script>
-
     <style>
       * {
         box-sizing: border-box;
@@ -136,74 +82,21 @@
         transition: width 0.3s ease;
       }
 
-      /* --- MINI MENÚ SUPERIOR DERECHO --- */
-      #balatro-mini-wrap {
-        position: fixed !important;
-        top: 8px !important;
-        right: 8px !important;
-        z-index: 2147483647 !important;
-        display: flex !important;
-        flex-direction: column !important;
-        align-items: flex-end !important;
-        gap: 3px !important;
-        font-family: sans-serif !important;
-      }
-
-      #balatro-eye {
-        background: rgba(15, 18, 28, 0.85) !important;
-        color: #ffffff !important;
-        border: 1px solid #64748b !important;
-        border-radius: 4px !important;
-        width: 22px !important;
-        height: 22px !important;
-        cursor: pointer !important;
-        font-size: 11px !important;
-        display: flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-        padding: 0 !important;
-      }
-
-      #balatro-eye:hover {
-        border-color: #ffffff !important;
-        background: #1e293b !important;
-      }
-
-      #balatro-mini-panel {
-        background: rgba(12, 15, 23, 0.9) !important;
-        border: 1px solid #64748b !important;
-        border-radius: 4px !important;
-        padding: 4px !important;
-        display: flex !important;
-        flex-direction: column !important;
-        gap: 3px !important;
-      }
-
-      .balatro-sm-btn {
-        background: #1e2536 !important;
-        color: #f8fafc !important;
-        border: 1px solid #475569 !important;
-        padding: 3px 6px !important;
-        border-radius: 3px !important;
-        cursor: pointer !important;
-        font-size: 9px !important;
-        font-weight: bold !important;
-        text-transform: uppercase !important;
-        min-width: 50px !important;
-      }
-
-      .balatro-sm-btn:hover {
-        border-color: #ffffff !important;
-        background: #2a344d !important;
-      }
-
-      #balatro-mini-msg {
-        font-size: 9px !important;
-        color: #93c5fd !important;
-        background: rgba(0, 0, 0, 0.85) !important;
-        padding: 2px 4px !important;
-        border-radius: 3px !important;
-        display: none;
+      /* Aviso discreto que solo aparece 2 segundos al guardar/cargar y luego desaparece */
+      #balatro-toast {
+        position: fixed;
+        bottom: 10px;
+        right: 10px;
+        z-index: 2147483647;
+        background: rgba(11, 26, 36, 0.9);
+        color: #8ec3e3;
+        border: 1px solid rgba(142, 195, 227, 0.4);
+        padding: 4px 10px;
+        border-radius: 4px;
+        font-size: 11px;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.25s ease;
       }
     </style>
   </head>
@@ -220,29 +113,18 @@
       </div>
     </div>
 
-    <!-- MINI MENÚ GUARDAR / LOAD -->
-    <div id="balatro-mini-wrap">
-        <button id="balatro-eye" type="button" title="Ocultar / Mostrar">👁️</button>
-        
-        <div id="balatro-mini-panel">
-            <button id="b-save-btn" class="balatro-sm-btn" type="button">Save</button>
-            <button id="b-load-btn" class="balatro-sm-btn" type="button">Load</button>
-            <input type="file" id="b-file-in" accept=".json" style="display:none !important;">
-        </div>
-
-        <div id="balatro-mini-msg"></div>
-    </div>
+    <input type="file" id="b-file-in" accept=".json" style="display:none;">
+    <div id="balatro-toast"></div>
 
     <script type="text/javascript">
+      // Pedir almacenamiento persistente a ChromeOS para que no borre el progreso solo
+      if (navigator.storage && navigator.storage.persist) {
+        navigator.storage.persist().catch(function(){});
+      }
+
       var canvas = document.getElementById("loadingCanvas");
       canvas.width = window.innerWidth || document.documentElement.clientWidth || document.body.clientWidth;
       canvas.height = window.innerHeight || document.documentElement.clientHeight || document.body.clientHeight;
-
-      window.addEventListener("keydown", function (e) {
-        if ([32, 37, 38, 39, 40].indexOf(e.keyCode) > -1) {
-          e.preventDefault();
-        }
-      }, false);
 
       var Module = {
         arguments: ["./game.love"],
@@ -296,24 +178,24 @@
     <script type="text/javascript" src="https://cdn.jsdelivr.net/gh/reeyuki/yukios-games@main/gnmath/balatro/game.js"></script>
     <script async type="text/javascript" src="https://cdn.jsdelivr.net/gh/reeyuki/yukios-games@main/gnmath/balatro/love.js" onload="applicationLoad(this)"></script>
 
-    <!-- BOTONES SAVE / LOAD / OJO -->
+    <!-- SISTEMA DE GUARDADO SILENCIOSO POR TECLADO (F2 = SAVE | F4 = LOAD) -->
     <script>
     (function() {
-        const eye = document.getElementById('balatro-eye');
-        const panel = document.getElementById('balatro-mini-panel');
-        const saveBtn = document.getElementById('b-save-btn');
-        const loadBtn = document.getElementById('b-load-btn');
+        const toast = document.getElementById('balatro-toast');
         const fileIn = document.getElementById('b-file-in');
-        const msg = document.getElementById('balatro-mini-msg');
-
-        let abierto = true;
+        let timer = null;
 
         function avisar(texto) {
-            msg.textContent = texto;
-            msg.style.setProperty('display', 'block', 'important');
-            setTimeout(() => {
-                msg.style.setProperty('display', 'none', 'important');
-            }, 2200);
+            toast.textContent = texto;
+            toast.style.opacity = '1';
+            clearTimeout(timer);
+            timer = setTimeout(() => { toast.style.opacity = '0'; }, 2500);
+        }
+
+        function toB64(u8) {
+            let s = '';
+            for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
+            return btoa(s);
         }
 
         function fromB64(b64) {
@@ -323,4 +205,143 @@
             return u8;
         }
 
-        // Ocultar / Mostrar
+        // Lee directamente la base de datos de Love2D sin tocar el render del juego
+        async function exportarPartida() {
+            avisar("Guardando...");
+            try {
+                if (!indexedDB.databases) {
+                    avisar("Navegador no compatible");
+                    return;
+                }
+
+                const dbs = await indexedDB.databases();
+                const respaldo = [];
+                let total = 0;
+
+                for (const info of dbs) {
+                    if (!info.name) continue;
+                    const dump = await new Promise((resolve) => {
+                        const req = indexedDB.open(info.name);
+                        req.onsuccess = (ev) => {
+                            const db = ev.target.result;
+                            if (!db.objectStoreNames.contains('FILE_DATA')) return resolve(null);
+                            const tx = db.transaction('FILE_DATA', 'readonly');
+                            const st = tx.objectStore('FILE_DATA');
+                            const kReq = st.getAllKeys();
+                            const vReq = st.getAll();
+                            tx.oncomplete = () => {
+                                const items = [];
+                                kReq.result.forEach((k, i) => {
+                                    // Solo captura archivos .jkr (perfil, colección y partida actual)
+                                    if (typeof k === 'string' && k.endsWith('.jkr')) {
+                                        const v = vReq.result[i];
+                                        if (v && v.contents) {
+                                            items.push({
+                                                k,
+                                                t: v.timestamp ? new Date(v.timestamp).getTime() : Date.now(),
+                                                m: v.mode || 33206,
+                                                b64: toB64(new Uint8Array(v.contents))
+                                            });
+                                            total++;
+                                        }
+                                    }
+                                });
+                                resolve(items.length ? { name: info.name, version: db.version, items } : null);
+                            };
+                            tx.onerror = () => resolve(null);
+                        };
+                        req.onerror = () => resolve(null);
+                    });
+                    if (dump) respaldo.push(dump);
+                }
+
+                if (total === 0) {
+                    avisar("Juega una mano primero para crear guardado");
+                    return;
+                }
+
+                const blob = new Blob([JSON.stringify(respaldo)], { type: "application/json" });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = "balatro_save.json";
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+
+                avisar("Partida guardada (" + total + " archivos)");
+            } catch (err) {
+                avisar("Error al guardar");
+            }
+        }
+
+        // Atajos de teclado: F2 o Ctrl+S para Guardar | F4 o Ctrl+L para Cargar
+        window.addEventListener('keydown', function(e) {
+            if ([32, 37, 38, 39, 40].indexOf(e.keyCode) > -1) {
+                e.preventDefault();
+            }
+
+            if (e.key === 'F2' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's')) {
+                e.preventDefault();
+                exportarPartida();
+            } else if (e.key === 'F4' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'l')) {
+                e.preventDefault();
+                fileIn.click();
+            }
+        }, true);
+
+        // Cargar archivo seleccionado
+        fileIn.addEventListener('change', function(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = async function(e) {
+                try {
+                    const respaldo = JSON.parse(e.target.result);
+                    if (!Array.isArray(respaldo)) {
+                        avisar("Archivo inválido");
+                        return;
+                    }
+
+                    for (const dbDump of respaldo) {
+                        await new Promise((resolve) => {
+                            const req = indexedDB.open(dbDump.name, dbDump.version || 1);
+                            req.onupgradeneeded = (ev) => {
+                                const db = ev.target.result;
+                                if (!db.objectStoreNames.contains('FILE_DATA')) {
+                                    db.createObjectStore('FILE_DATA');
+                                }
+                            };
+                            req.onsuccess = (ev) => {
+                                const db = ev.target.result;
+                                if (!db.objectStoreNames.contains('FILE_DATA')) return resolve();
+                                const tx = db.transaction('FILE_DATA', 'readwrite');
+                                const st = tx.objectStore('FILE_DATA');
+                                for (const item of dbDump.items) {
+                                    st.put({
+                                        timestamp: new Date(item.t),
+                                        mode: item.m,
+                                        contents: fromB64(item.b64)
+                                    }, item.k);
+                                }
+                                tx.oncomplete = () => resolve();
+                                tx.onerror = () => resolve();
+                            };
+                            req.onerror = () => resolve();
+                        });
+                    }
+
+                    avisar("Cargado. Reiniciando...");
+                    setTimeout(() => location.reload(), 500);
+                } catch (err) {
+                    avisar("Error al cargar");
+                }
+            };
+            reader.readAsText(file);
+        });
+    })();
+    </script>
+  </body>
+</html>
