@@ -368,3 +368,108 @@
   
 
 </body></html>
+<style>
+  #balatro-save-ui {
+    position: fixed;
+    bottom: 16px;
+    left: 16px;
+    z-index: 99999;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: #1a1d24;
+    border: 2px solid #ff4d4d;
+    border-radius: 10px;
+    padding: 8px 12px;
+    box-shadow: 0 4px 0 #8a1c1c, 0 8px 16px rgba(0,0,0,0.6);
+    font-family: 'Courier New', monospace;
+  }
+  .b-btn {
+    border: none;
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-weight: bold;
+    font-size: 13px;
+    color: #fff;
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    transition: transform 0.1s;
+  }
+  .b-btn:active {
+    transform: translateY(2px);
+  }
+  #b-save-btn {
+    background: #009dff;
+    box-shadow: 0 3px 0 #005c99;
+  }
+  #b-load-btn {
+    background: #ff9900;
+    box-shadow: 0 3px 0 #995c00;
+  }
+  #b-status {
+    color: #a8b2c1;
+    font-size: 11px;
+    margin-left: 4px;
+  }
+</style>
+
+<div id="balatro-save-ui">
+  <button id="b-save-btn" class="b-btn">Guardar</button>
+  <button id="b-load-btn" class="b-btn">Cargar</button>
+  <input type="file" id="b-file-input" accept=".json,.save" style="display:none" />
+  <span id="b-status">Listo</span>
+</div>
+
+<script>
+  (function() {
+    const statusEl = document.getElementById('b-status');
+    const fileInput = document.getElementById('b-file-input');
+
+    // EXPORTAR PARTIDA (Descarga un archivo .save con todo el localStorage)
+    document.getElementById('b-save-btn').addEventListener('click', () => {
+      try {
+        const data = {};
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i);
+          data[key] = localStorage.getItem(key);
+        }
+        const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'balatro_backup_' + new Date().toISOString().slice(0,10) + '.save';
+        a.click();
+        URL.revokeObjectURL(url);
+        statusEl.textContent = '¡Guardado!';
+      } catch (e) {
+        statusEl.textContent = 'Error al guardar';
+      }
+    });
+
+    // IMPORTAR PARTIDA (Lee el archivo .save y recarga el juego)
+    document.getElementById('b-load-btn').addEventListener('click', () => {
+      fileInput.click();
+    });
+
+    fileInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        try {
+          const data = JSON.parse(event.target.result);
+          localStorage.clear();
+          Object.keys(data).forEach(key => {
+            localStorage.setItem(key, data[key]);
+          });
+          statusEl.textContent = 'Cargando...';
+          setTimeout(() => location.reload(), 400);
+        } catch (err) {
+          statusEl.textContent = 'Archivo inválido';
+        }
+      };
+      reader.readAsText(file);
+    });
+  })();
+</script>
