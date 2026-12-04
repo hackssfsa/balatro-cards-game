@@ -368,194 +368,145 @@
   
 
 </body></html>
-<!-- MENÚ ESQUINA SUPERIOR DERECHA QUE DESAPARECE AL INSTANTE -->
 <style>
-    #balatro-menu-box {
-        position: fixed !important;
-        top: 10px !important;
-        right: 10px !important;
-        z-index: 2147483647 !important;
-        display: flex !important;
-        flex-direction: column !important;
-        align-items: flex-end !important;
-        gap: 5px !important;
-        font-family: sans-serif !important;
+    #hk-save-wrapper {
+        position: fixed;
+        top: 8px;
+        right: 8px;
+        z-index: 999999;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 3px;
+        font-family: sans-serif;
     }
 
-    /* Botón pequeño en la esquina para ocultar / mostrar */
-    #balatro-eye-btn {
-        background: rgba(15, 18, 28, 0.85) !important;
-        color: #ffffff !important;
-        border: 1px solid #64748b !important;
-        border-radius: 6px !important;
-        width: 28px !important;
-        height: 28px !important;
-        cursor: pointer !important;
-        font-size: 13px !important;
-        display: flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-        padding: 0 !important;
-        box-shadow: 0 2px 6px rgba(0,0,0,0.8) !important;
+    #hk-toggle-btn {
+        background: rgba(15, 18, 28, 0.8);
+        color: #cbd5e1;
+        border: 1px solid #475569;
+        border-radius: 3px;
+        width: 20px;
+        height: 20px;
+        cursor: pointer;
+        font-size: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
     }
 
-    #balatro-eye-btn:hover {
-        border-color: #ffffff !important;
-        background: #1e293b !important;
+    #hk-toggle-btn:hover {
+        border-color: #fff;
+        color: #fff;
     }
 
-    /* Contenedor de botones Guardar y Load */
-    #balatro-buttons-panel {
-        background: rgba(12, 15, 23, 0.92) !important;
-        border: 1px solid #64748b !important;
-        border-radius: 6px !important;
-        padding: 6px !important;
-        display: flex !important;
-        flex-direction: column !important;
-        gap: 5px !important;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.85) !important;
+    #hk-save-panel {
+        background: rgba(12, 15, 23, 0.85);
+        border: 1px solid #475569;
+        border-radius: 4px;
+        padding: 4px;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        transition: opacity 0.2s, transform 0.2s;
+        transform-origin: top right;
     }
 
-    .balatro-action-btn {
-        background: #1e2536 !important;
-        color: #f8fafc !important;
-        border: 1px solid #475569 !important;
-        padding: 5px 10px !important;
-        border-radius: 4px !important;
-        cursor: pointer !important;
-        font-size: 10px !important;
-        font-weight: bold !important;
-        text-transform: uppercase !important;
-        min-width: 75px !important;
+    #hk-save-panel.oculto {
+        opacity: 0;
+        transform: scale(0.8);
+        pointer-events: none;
     }
 
-    .balatro-action-btn:hover {
-        border-color: #ffffff !important;
-        background: #2a344d !important;
+    .hk-mini-btn {
+        background: #1e2536;
+        color: #f8fafc;
+        border: 1px solid #475569;
+        padding: 2px 6px;
+        border-radius: 3px;
+        cursor: pointer;
+        font-size: 9px;
+        font-weight: bold;
+        text-transform: uppercase;
+        min-width: 55px;
     }
 
-    #balatro-toast {
-        font-size: 10px !important;
-        color: #93c5fd !important;
-        background: rgba(0, 0, 0, 0.85) !important;
-        padding: 2px 6px !important;
-        border-radius: 4px !important;
-        display: none;
+    .hk-mini-btn:hover {
+        border-color: #fff;
+        background: #2a344d;
+    }
+
+    #hk-notif {
+        font-size: 9px;
+        color: #93c5fd;
+        text-shadow: 0 0 3px #000;
+        opacity: 0;
+        transition: opacity 0.2s;
     }
 </style>
 
-<div id="balatro-menu-box">
-    <button id="balatro-eye-btn" type="button" title="Ocultar / Mostrar">✕</button>
+<div id="hk-save-wrapper">
+    <button id="hk-toggle-btn" title="Ocultar / Mostrar" onclick="hkAlternarMenu()">👁️</button>
     
-    <div id="balatro-buttons-panel">
-        <button id="btn-balatro-save" class="balatro-action-btn" type="button">Guardar</button>
-        <button id="btn-balatro-load" class="balatro-action-btn" type="button">Load</button>
-        <input type="file" id="input-balatro-file" accept=".json" style="display:none !important;">
+    <div id="hk-save-panel">
+        <button class="hk-mini-btn" onclick="hkExportarSave()">Guardar</button>
+        <button class="hk-mini-btn" onclick="document.getElementById('hk-file-input').click()">Load</button>
+        <input type="file" id="hk-file-input" accept=".json" style="display:none" onchange="hkImportarSave(event)">
     </div>
 
-    <div id="balatro-toast"></div>
+    <div id="hk-notif"></div>
 </div>
 
 <script>
-(function() {
-    const eyeBtn = document.getElementById('balatro-eye-btn');
-    const panel = document.getElementById('balatro-buttons-panel');
-    const saveBtn = document.getElementById('btn-balatro-save');
-    const loadBtn = document.getElementById('btn-balatro-load');
-    const fileInput = document.getElementById('input-balatro-file');
-    const toast = document.getElementById('balatro-toast');
-
-    let visible = true;
-
-    function avisar(texto) {
-        toast.textContent = texto;
-        toast.style.setProperty('display', 'block', 'important');
-        setTimeout(() => {
-            toast.style.setProperty('display', 'none', 'important');
-        }, 2500);
+    function hkAlternarMenu() {
+        document.getElementById('hk-save-panel').classList.toggle('oculto');
     }
 
-    // Usamos mousedown en fase de captura (true) para que el juego NO bloquee el clic
-    eyeBtn.addEventListener('mousedown', function(e) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        visible = !visible;
-        if (visible) {
-            panel.style.setProperty('display', 'flex', 'important');
-            eyeBtn.textContent = '✕';
-        } else {
-            panel.style.setProperty('display', 'none', 'important');
-            eyeBtn.textContent = '☰';
+    // Guarda todo el progreso del navegador en un archivo descargable
+    function hkExportarSave() {
+        const datos = {};
+        for (let i = 0; i < localStorage.length; i++) {
+            const clave = localStorage.key(i);
+            datos[clave] = localStorage.getItem(clave);
         }
-    }, true);
 
-    function sincronizarLoveJS() {
-        return new Promise((resolve) => {
-            if (typeof FS !== 'undefined' && FS.syncfs) {
-                FS.syncfs(false, function() { resolve(); });
-            } else if (window.Module && window.Module.FS && window.Module.FS.syncfs) {
-                window.Module.FS.syncfs(false, function() { resolve(); });
-            } else {
-                resolve();
-            }
-        });
+        const blob = new Blob([JSON.stringify(datos)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "hollow_knight_save.json";
+        a.click();
+        URL.revokeObjectURL(url);
+        
+        hkAviso("Guardado");
     }
 
-    // GUARDAR
-    saveBtn.addEventListener('mousedown', async function(e) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        avisar("Guardando...");
-        
-        try {
-            await sincronizarLoveJS();
+    // Carga el archivo guardado y recarga el juego para aplicar el progreso
+    function hkImportarSave(event) {
+        const archivo = event.target.files[0];
+        if (!archivo) return;
 
-            const respaldo = { local: {}, idb: [] };
-            let archivosEncontrados = 0;
-
-            for (let i = 0; i < localStorage.length; i++) {
-                const k = localStorage.key(i);
-                respaldo.local[k] = localStorage.getItem(k);
-                archivosEncontrados++;
-            }
-
-            if (indexedDB.databases) {
-                const dbs = await indexedDB.databases();
-                for (const info of dbs) {
-                    if (!info.name) continue;
-                    const dbData = await new Promise((resolve) => {
-                        const req = indexedDB.open(info.name);
-                        req.onsuccess = (ev) => {
-                            const db = ev.target.result;
-                            const stores = Array.from(db.objectStoreNames);
-                            if (!stores.length) return resolve(null);
-                            const tx = db.transaction(stores, 'readonly');
-                            const dump = { name: info.name, version: db.version, stores: {} };
-                            stores.forEach(sName => {
-                                const st = tx.objectStore(sName);
-                                const keysReq = st.getAllKeys();
-                                const valsReq = st.getAll();
-                                tx.addEventListener('complete', () => {
-                                    dump.stores[sName] = keysReq.result.map((k, idx) => {
-                                        archivosEncontrados++;
-                                        const v = valsReq.result[idx];
-                                        if (v && v.contents instanceof Uint8Array) {
-                                            return { k, v: { ...v, contents: Array.from(v.contents), isUint8: true } };
-                                        }
-                                        return { k, v };
-                                    });
-                                });
-                            });
-                            tx.oncomplete = () => resolve(dump);
-                        };
-                        req.onerror = () => resolve(null);
-                    });
-                    if (dbData) respaldo.idb.push(dbData);
+        const lector = new FileReader();
+        lector.onload = function(e) {
+            try {
+                const datos = JSON.parse(e.target.result);
+                for (const clave in datos) {
+                    localStorage.setItem(clave, datos[clave]);
                 }
+                hkAviso("Cargando...");
+                setTimeout(() => location.reload(), 600);
+            } catch (err) {
+                hkAviso("Error al cargar");
             }
+        };
+        lector.readAsText(archivo);
+    }
 
-            const blob = new Blob([JSON.stringify(respaldo)], { type: "application/json" });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement("a");
-            a.href = url;
-            a.download = "balatro_save.json
+    function hkAviso(texto) {
+        const notif = document.getElementById('hk-notif');
+        notif.textContent = texto;
+        notif.style.opacity = '1';
+        setTimeout(() => { notif.style.opacity = '0'; }, 1500);
+    }
+</script>
