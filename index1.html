@@ -368,6 +368,94 @@
   
 
 </body></html>
+<!-- MENÚ ESQUINA SUPERIOR DERECHA QUE DESAPARECE AL INSTANTE -->
+<style>
+    #balatro-menu-box {
+        position: fixed !important;
+        top: 10px !important;
+        right: 10px !important;
+        z-index: 2147483647 !important;
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: flex-end !important;
+        gap: 5px !important;
+        font-family: sans-serif !important;
+    }
+
+    /* Botón pequeño en la esquina para ocultar / mostrar */
+    #balatro-eye-btn {
+        background: rgba(15, 18, 28, 0.85) !important;
+        color: #ffffff !important;
+        border: 1px solid #64748b !important;
+        border-radius: 6px !important;
+        width: 28px !important;
+        height: 28px !important;
+        cursor: pointer !important;
+        font-size: 13px !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        padding: 0 !important;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.8) !important;
+    }
+
+    #balatro-eye-btn:hover {
+        border-color: #ffffff !important;
+        background: #1e293b !important;
+    }
+
+    /* Contenedor de botones Guardar y Load */
+    #balatro-buttons-panel {
+        background: rgba(12, 15, 23, 0.92) !important;
+        border: 1px solid #64748b !important;
+        border-radius: 6px !important;
+        padding: 6px !important;
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 5px !important;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.85) !important;
+    }
+
+    .balatro-action-btn {
+        background: #1e2536 !important;
+        color: #f8fafc !important;
+        border: 1px solid #475569 !important;
+        padding: 5px 10px !important;
+        border-radius: 4px !important;
+        cursor: pointer !important;
+        font-size: 10px !important;
+        font-weight: bold !important;
+        text-transform: uppercase !important;
+        min-width: 75px !important;
+    }
+
+    .balatro-action-btn:hover {
+        border-color: #ffffff !important;
+        background: #2a344d !important;
+    }
+
+    #balatro-toast {
+        font-size: 10px !important;
+        color: #93c5fd !important;
+        background: rgba(0, 0, 0, 0.85) !important;
+        padding: 2px 6px !important;
+        border-radius: 4px !important;
+        display: none;
+    }
+</style>
+
+<div id="balatro-menu-box">
+    <button id="balatro-eye-btn" type="button" title="Ocultar / Mostrar">✕</button>
+    
+    <div id="balatro-buttons-panel">
+        <button id="btn-balatro-save" class="balatro-action-btn" type="button">Guardar</button>
+        <button id="btn-balatro-load" class="balatro-action-btn" type="button">Load</button>
+        <input type="file" id="input-balatro-file" accept=".json" style="display:none !important;">
+    </div>
+
+    <div id="balatro-toast"></div>
+</div>
+
 <script>
 (function() {
     const eyeBtn = document.getElementById('balatro-eye-btn');
@@ -384,23 +472,23 @@
         toast.style.setProperty('display', 'block', 'important');
         setTimeout(() => {
             toast.style.setProperty('display', 'none', 'important');
-        }, 3000);
+        }, 2500);
     }
 
-    // Ocultar / Mostrar menú
-    eyeBtn.addEventListener('click', function(e) {
-        e.stopPropagation();
+    // Usamos mousedown en fase de captura (true) para que el juego NO bloquee el clic
+    eyeBtn.addEventListener('mousedown', function(e) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
         visible = !visible;
         if (visible) {
             panel.style.setProperty('display', 'flex', 'important');
-            eyeBtn.textContent = '👁️';
+            eyeBtn.textContent = '✕';
         } else {
             panel.style.setProperty('display', 'none', 'important');
-            eyeBtn.textContent = '👁️‍🗨️';
+            eyeBtn.textContent = '☰';
         }
-    });
+    }, true);
 
-    // Sincroniza la memoria RAM de Love.js con el navegador si FS está disponible
     function sincronizarLoveJS() {
         return new Promise((resolve) => {
             if (typeof FS !== 'undefined' && FS.syncfs) {
@@ -414,9 +502,10 @@
     }
 
     // GUARDAR
-    saveBtn.addEventListener('click', async function(e) {
-        e.stopPropagation();
-        avisar("Sincronizando...");
+    saveBtn.addEventListener('mousedown', async function(e) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        avisar("Guardando...");
         
         try {
             await sincronizarLoveJS();
@@ -469,85 +558,4 @@
             const url = URL.createObjectURL(blob);
             const a = document.createElement("a");
             a.href = url;
-            a.download = "balatro_save.json";
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            URL.revokeObjectURL(url);
-
-            avisar("Guardado (" + archivosEncontrados + " datos)");
-        } catch (err) {
-            avisar("Error al guardar");
-        }
-    });
-
-    // LOAD
-    loadBtn.addEventListener('click', function(e) {
-        e.stopPropagation();
-        fileInput.click();
-    });
-
-    fileInput.addEventListener('change', function(event) {
-        const file = event.target.files[0];
-        if (!file) return;
-
-        const reader = new FileReader();
-        reader.onload = async function(e) {
-            try {
-                const respaldo = JSON.parse(e.target.result);
-
-                if (respaldo.local) {
-                    for (const k in respaldo.local) {
-                        localStorage.setItem(k, respaldo.local[k]);
-                    }
-                }
-
-                if (respaldo.idb) {
-                    for (const dbDump of respaldo.idb) {
-                        await new Promise((resolve) => {
-                            const req = indexedDB.open(dbDump.name, dbDump.version || 1);
-                            req.onupgradeneeded = (ev) => {
-                                const db = ev.target.result;
-                                for (const sName in dbDump.stores) {
-                                    if (!db.objectStoreNames.contains(sName)) {
-                                        db.createObjectStore(sName);
-                                    }
-                                }
-                            };
-                            req.onsuccess = (ev) => {
-                                const db = ev.target.result;
-                                const storeNames = Object.keys(dbDump.stores).filter(s => db.objectStoreNames.contains(s));
-                                if (!storeNames.length) return resolve();
-                                const tx = db.transaction(storeNames, 'readwrite');
-                                storeNames.forEach(sName => {
-                                    const st = tx.objectStore(sName);
-                                    st.clear();
-                                    dbDump.stores[sName].forEach(entry => {
-                                        let val = entry.v;
-                                        if (val && val.isUint8) {
-                                            val = {
-                                                timestamp: new Date(val.timestamp),
-                                                mode: val.mode,
-                                                contents: new Uint8Array(val.contents)
-                                            };
-                                        }
-                                        st.put(val, entry.k);
-                                    });
-                                });
-                                tx.oncomplete = () => resolve();
-                            };
-                            req.onerror = () => resolve();
-                        });
-                    }
-                }
-
-                avisar("Cargando partida...");
-                setTimeout(() => location.reload(), 800);
-            } catch (err) {
-                avisar("Archivo inválido");
-            }
-        };
-        reader.readAsText(file);
-    });
-})();
-</script>
+            a.download = "balatro_save.json
