@@ -1,76 +1,333 @@
 <!DOCTYPE html>
 <html lang="en-us">
 <head>
-<base href="https://cdn.jsdelivr.net/gh/reeyuki/yukios-games@main/gnmath/balatro/">
-<script>
-(function() {
-  const ROOT_BASE = "https://cdn.jsdelivr.net/gh/reeyuki/yukios-games@main/";
-  const ASSET_DIR_BASE = "https://cdn.jsdelivr.net/gh/reeyuki/yukios-games@main/gnmath/balatro/";
-
-  function resolve(url) {
-    if (typeof url !== 'string' || !url) return url;
-    if (url.startsWith('blob:') || url.startsWith('data:') || url.startsWith('http://') || url.startsWith('https://')) return url;
-    let p = url;
-    if (p.startsWith('/')) {
-      p = p.slice(1);
-      if (p.startsWith('_next/')) return ASSET_DIR_BASE + p;
-      if (p.startsWith('static/games/')) p = p.replace('static/games/', '');
-      return ROOT_BASE + p;
-    }
-    return ASSET_DIR_BASE + url;
-  }
-
-  const _createElement = document.createElement.bind(document);
-  document.createElement = function(tag) {
-    const el = _createElement(tag);
-    const tagName = tag.toLowerCase();
-    if (tagName === 'script') {
-      let _src = '';
-      Object.defineProperty(el, 'src', {
-        get() { return _src; },
-        set(val) { _src = resolve(val); },
-        configurable: true
-      });
-    } else if (tagName === 'iframe' || tagName === 'frame') {
-      Object.defineProperty(el, 'src', {
-        get() { return el.getAttribute('src'); },
-        set(val) { el.setAttribute('src', resolve(val)); },
-        configurable: true
-      });
-    }
-    return el;
-  };
-
-  const _setAttribute = Element.prototype.setAttribute;
-  Element.prototype.setAttribute = function(name, value) {
-    const tagName = this.tagName.toLowerCase();
-    const attrName = name.toLowerCase();
-    if ((tagName === 'iframe' || tagName === 'frame' || tagName === 'script' || tagName === 'img') && attrName === 'src') {
-      value = resolve(value);
-    } else if ((tagName === 'link' || tagName === 'a') && attrName === 'href') {
-      value = resolve(value);
-    }
-    return _setAttribute.call(this, name, value);
-  };
-})();
-</script>
     <meta charset="utf-8">
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no, minimum-scale=1, maximum-scale=1">
     <title>Balatro</title>
+    <base href="https://cdn.jsdelivr.net/gh/reeyuki/yukios-games@main/gnmath/balatro/">
     <link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/gh/reeyuki/yukios-games@main/gnmath/balatro/theme/love.css">
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      body {
+        background: #0b1a24;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 100vh;
+        overflow: hidden;
+        font-family: arial, sans-serif;
+      }
+
+      #game-wrapper {
+        position: relative;
+        width: 100vw;
+        height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      #loadingCanvas {
+        display: block;
+      }
+
+      #canvas {
+        display: block;
+        visibility: hidden;
+        max-width: 100vw;
+        max-height: 100vh;
+      }
+
+      #loading-overlay {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        background: #0d2233;
+        pointer-events: none;
+      }
+
+      #loading-overlay.hidden {
+        display: none;
+      }
+
+      #loading-status {
+        color: #8ec3e3;
+        font-size: 1em;
+        letter-spacing: 0.04em;
+      }
+
+      #progress-track {
+        width: 280px;
+        height: 6px;
+        background: rgba(142, 195, 227, 0.15);
+        border-radius: 3px;
+        overflow: hidden;
+      }
+
+      #progress-fill {
+        height: 100%;
+        width: 0%;
+        background: #8ec3e3;
+        border-radius: 3px;
+        transition: width 0.3s ease;
+      }
+
+      /* --- MINI MENÚ SUPERIOR DERECHO --- */
+      #balatro-mini-wrap {
+        position: fixed !important;
+        top: 8px !important;
+        right: 8px !important;
+        z-index: 2147483647 !important;
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: flex-end !important;
+        gap: 3px !important;
+        font-family: sans-serif !important;
+      }
+
+      #balatro-eye {
+        background: rgba(15, 18, 28, 0.85) !important;
+        color: #ffffff !important;
+        border: 1px solid #64748b !important;
+        border-radius: 4px !important;
+        width: 22px !important;
+        height: 22px !important;
+        cursor: pointer !important;
+        font-size: 11px !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        padding: 0 !important;
+      }
+
+      #balatro-eye:hover {
+        border-color: #ffffff !important;
+        background: #1e293b !important;
+      }
+
+      #balatro-mini-panel {
+        background: rgba(12, 15, 23, 0.9) !important;
+        border: 1px solid #64748b !important;
+        border-radius: 4px !important;
+        padding: 4px !important;
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 3px !important;
+      }
+
+      .balatro-sm-btn {
+        background: #1e2536 !important;
+        color: #f8fafc !important;
+        border: 1px solid #475569 !important;
+        padding: 3px 6px !important;
+        border-radius: 3px !important;
+        cursor: pointer !important;
+        font-size: 9px !important;
+        font-weight: bold !important;
+        text-transform: uppercase !important;
+        min-width: 50px !important;
+      }
+
+      .balatro-sm-btn:hover {
+        border-color: #ffffff !important;
+        background: #2a344d !important;
+      }
+
+      #balatro-mini-msg {
+        font-size: 9px !important;
+        color: #93c5fd !important;
+        background: rgba(0, 0, 0, 0.85) !important;
+        padding: 2px 4px !important;
+        border-radius: 3px !important;
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="game-wrapper">
+      <canvas id="loadingCanvas" oncontextmenu="event.preventDefault()"></canvas>
+      <canvas id="canvas" oncontextmenu="event.preventDefault()" width="1100" height="620"></canvas>
+
+      <div id="loading-overlay">
+        <div id="loading-status">Downloading...</div>
+        <div id="progress-track">
+          <div id="progress-fill"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MINI MENÚ GUARDAR / LOAD -->
+    <div id="balatro-mini-wrap">
+        <button id="balatro-eye" type="button" title="Ocultar / Mostrar">👁️</button>
+        
+        <div id="balatro-mini-panel">
+            <button id="b-save-btn" class="balatro-sm-btn" type="button">Save</button>
+            <button id="b-load-btn" class="balatro-sm-btn" type="button">Load</button>
+            <input type="file" id="b-file-in" accept=".json" style="display:none !important;">
+        </div>
+
+        <div id="balatro-mini-msg"></div>
+    </div>
+
+    <script type="text/javascript">
+      var canvas = document.getElementById("loadingCanvas");
+      canvas.width = window.innerWidth || document.documentElement.clientWidth || document.body.clientWidth;
+      canvas.height = window.innerHeight || document.documentElement.clientHeight || document.body.clientHeight;
+
+      window.addEventListener("keydown", function (e) {
+        if ([32, 37, 38, 39, 40].indexOf(e.keyCode) > -1) {
+          e.preventDefault();
+        }
+      }, false);
+
+      var Module = {
+        arguments: ["./game.love"],
+        INITIAL_MEMORY: 536870912,
+        printErr: console.error.bind(console),
+        canvas: (function () {
+          var c = document.getElementById("canvas");
+          c.addEventListener("webglcontextlost", function (e) {
+            e.preventDefault();
+          }, false);
+          return c;
+        })(),
+        setStatus: function (text) {
+          var statusEl = document.getElementById("loading-status");
+          var overlay = document.getElementById("loading-overlay");
+
+          if (text) {
+            statusEl.textContent = text;
+          } else if (Module.remainingDependencies === 0) {
+            overlay.classList.add("hidden");
+            document.getElementById("loadingCanvas").style.display = "none";
+            document.getElementById("canvas").style.visibility = "visible";
+          }
+        },
+        totalDependencies: 0,
+        remainingDependencies: 0,
+        monitorRunDependencies: function (left) {
+          this.remainingDependencies = left;
+          this.totalDependencies = Math.max(this.totalDependencies, left);
+
+          var fill = document.getElementById("progress-fill");
+          if (this.totalDependencies > 0) {
+            var pct = ((this.totalDependencies - left) / this.totalDependencies) * 100;
+            fill.style.width = pct + "%";
+          }
+
+          Module.setStatus(
+            left
+              ? "Preparing... (" + (this.totalDependencies - left) + "/" + this.totalDependencies + ")"
+              : "All downloads complete."
+          );
+        }
+      };
+
+      Module.setStatus("Downloading...");
+
+      var applicationLoad = function () {
+        Love(Module);
+      };
+    </script>
+    <script type="text/javascript" src="https://cdn.jsdelivr.net/gh/reeyuki/yukios-games@main/gnmath/balatro/game.js"></script>
+    <script async type="text/javascript" src="https://cdn.jsdelivr.net/gh/reeyuki/yukios-games@main/gnmath/balatro/love.js" onload="applicationLoad(this)"></script>
+
+    <!-- LÓGICA DE GUARDADO / OCULTAR -->
     <script>
-      var newConsole = (function (oldConsole) {
-        return {
-          log: function () {
-            var data = Array.prototype.slice.call(arguments);
-            if (data.length == 1 && typeof data[0] == "string" && data[0].indexOf("callJavascriptFunction") != -1) {
-              try { return eval(data[0].split("callJavascriptFunction ")[1]); } catch (e) { return null; }
+    (function() {
+        const eye = document.getElementById('balatro-eye');
+        const panel = document.getElementById('balatro-mini-panel');
+        const saveBtn = document.getElementById('b-save-btn');
+        const loadBtn = document.getElementById('b-load-btn');
+        const fileIn = document.getElementById('b-file-in');
+        const msg = document.getElementById('balatro-mini-msg');
+
+        let abierto = true;
+
+        function avisar(texto) {
+            msg.textContent = texto;
+            msg.style.setProperty('display', 'block', 'important');
+            setTimeout(() => {
+                msg.style.setProperty('display', 'none', 'important');
+            }, 2200);
+        }
+
+        eye.addEventListener('mousedown', function(e) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            abierto = !abierto;
+            if (abierto) {
+                panel.style.setProperty('display', 'flex', 'important');
+                eye.textContent = '👁️';
+            } else {
+                panel.style.setProperty('display', 'none', 'important');
+                eye.textContent = '👁️‍🗨️';
             }
-            oldConsole.log.apply(oldConsole, arguments);
-            return null;
-          },
-          info: function () { oldConsole.info.apply(oldConsole, arguments); },
-          warn: function () { oldConsole.warn.apply(oldConsole, arguments); },
-          error: function () { oldConsole.error.apply(oldConsole, arguments); },
-          clear: function () { oldConsole.clear
+        }, true);
+
+        function syncBalatro() {
+            return new Promise((resolve) => {
+                if (typeof FS !== 'undefined' && FS.syncfs) {
+                    FS.syncfs(false, () => resolve());
+                } else if (window.Module && window.Module.FS && window.Module.FS.syncfs) {
+                    window.Module.FS.syncfs(false, () => resolve());
+                } else {
+                    resolve();
+                }
+            });
+        }
+
+        saveBtn.addEventListener('mousedown', async function(e) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            avisar("Guardando...");
+
+            try {
+                await syncBalatro();
+                const respaldo = { local: {}, idb: [] };
+
+                for (let i = 0; i < localStorage.length; i++) {
+                    const k = localStorage.key(i);
+                    respaldo.local[k] = localStorage.getItem(k);
+                }
+
+                if (indexedDB.databases) {
+                    const dbs = await indexedDB.databases();
+                    for (const info of dbs) {
+                        if (!info.name) continue;
+                        const dbData = await new Promise((resolve) => {
+                            const req = indexedDB.open(info.name);
+                            req.onsuccess = (ev) => {
+                                const db = ev.target.result;
+                                const stores = Array.from(db.objectStoreNames);
+                                if (!stores.length) return resolve(null);
+                                const tx = db.transaction(stores, 'readonly');
+                                const dump = { name: info.name, version: db.version, stores: {} };
+                                stores.forEach(sName => {
+                                    const st = tx.objectStore(sName);
+                                    const keysReq = st.getAllKeys();
+                                    const valsReq = st.getAll();
+                                    tx.addEventListener('complete', () => {
+                                        dump.stores[sName] = keysReq.result.map((k, idx) => {
+                                            const v = valsReq.result[idx];
+                                            if (v && v.contents instanceof Uint8Array) {
+                                                return { k, v: { ...v, contents: Array.from(v.contents), isUint8: true } };
+                                            }
+                                            return { k, v };
+                                        });
+                                    });
+                                });
+                                tx.oncomplete = () => resolve(dump);
+                            };
+                            req.onerror = () => resolve(null);
+                        });
