@@ -1,2 +1,2 @@
-ctrl+s you save your data
-ctrl+l you load your data
+(👍ctrl+s you save your data)
+(👍ctrl+l you load your data)
