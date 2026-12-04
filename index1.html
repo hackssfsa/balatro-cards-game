@@ -1,15 +1,15 @@
-<html lang="en-us"><head>
+<!DOCTYPE html>
+<html lang="en-us">
+<head>
 <base href="https://cdn.jsdelivr.net/gh/reeyuki/yukios-games@main/gnmath/balatro/">
 <script>
 (function() {
   const ROOT_BASE = "https://cdn.jsdelivr.net/gh/reeyuki/yukios-games@main/";
   const ASSET_DIR_BASE = "https://cdn.jsdelivr.net/gh/reeyuki/yukios-games@main/gnmath/balatro/";
-  const JSDELIVR_GH_BASE = "https://cdn.jsdelivr.net/gh/";
-  const STATICALLY_GH_BASE = "https://cdn.jsdelivr.net/gh/";
 
   function resolve(url) {
     if (typeof url !== 'string' || !url) return url;
-    if (url.startsWith('blob:') || url.startsWith('data:') || url.startsWith('http://') || url.startsWith('https://') || url.startsWith('
+    if (url.startsWith('blob:') || url.startsWith('data:') || url.startsWith('http://') || url.startsWith('https://')) return url;
     let p = url;
     if (p.startsWith('/')) {
       p = p.slice(1);
@@ -20,10 +20,6 @@
     return ASSET_DIR_BASE + url;
   }
 
-  function postNavigate(url) {
-    try { parent.postMessage({ __yukios: 'navigate', url }, '*'); } catch {}
-  }
-
   const _createElement = document.createElement.bind(document);
   document.createElement = function(tag) {
     const el = _createElement(tag);
@@ -32,9 +28,7 @@
       let _src = '';
       Object.defineProperty(el, 'src', {
         get() { return _src; },
-        set(val) {
-          _src = resolve(val);
-        },
+        set(val) { _src = resolve(val); },
         configurable: true
       });
     } else if (tagName === 'iframe' || tagName === 'frame') {
@@ -58,29 +52,6 @@
     }
     return _setAttribute.call(this, name, value);
   };
-
-  document.addEventListener('click', function(e) {
-    const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
-    if (!a) return;
-    const rawHref = a.getAttribute('href');
-    if (!rawHref || rawHref[0] === '#' || /^javascript:/i.test(rawHref)) return;
-    if (typeof url === 'string' && (url.startsWith(JSDELIVR_GH_BASE) || url.startsWith(STATICALLY_GH_BASE) || url.startsWith('blob:'))) {
-      e.preventDefault();
-      postNavigate(url);
-    }
-  }, true);
-
-  document.addEventListener('submit', function(e) {
-    const form = e.target;
-    if (!form || !form.getAttribute) return;
-    const action = form.getAttribute('action') || document.baseURI;
-    let url = null;
-    try { url = new URL(action, document.baseURI).href; } catch { return; }
-    if (typeof url === 'string' && (url.startsWith(JSDELIVR_GH_BASE) || url.startsWith(STATICALLY_GH_BASE) || url.startsWith('blob:'))) {
-      e.preventDefault();
-      postNavigate(url);
-    }
-  }, true);
 })();
 </script>
     <meta charset="utf-8">
@@ -92,421 +63,14 @@
       var newConsole = (function (oldConsole) {
         return {
           log: function () {
-            var data = [];
-            for (var _i = 0; _i < arguments.length; _i++) {
-              data[_i] = arguments[_i];
+            var data = Array.prototype.slice.call(arguments);
+            if (data.length == 1 && typeof data[0] == "string" && data[0].indexOf("callJavascriptFunction") != -1) {
+              try { return eval(data[0].split("callJavascriptFunction ")[1]); } catch (e) { return null; }
             }
-            if (
-              data.length == 1
-            ) //Start looking for api's (And dont show anything)
-            {
-              if (
-                typeof data[0] == "string" &&
-                data[0].indexOf("callJavascriptFunction") != -1
-              ) //Contains function
-              {
-                // oldConsole.log(data[0]);
-                try {
-                  return eval(data[0].split("callJavascriptFunction ")[1]);
-                } catch (e) {
-                  oldConsole.error(
-                    "Something went wrong with your callJS: \nCode: " +
-                      data[0].split("callJavascriptFunction ")[1] +
-                      "\nError: '" +
-                      e.message +
-                      "'",
-                  );
-                  return null;
-                }
-              } else {
-                oldConsole.log(data[0]);
-                return null;
-              }
-            } else oldConsole.log(data[0], data.splice(1));
+            oldConsole.log.apply(oldConsole, arguments);
             return null;
           },
-          info: function () {
-            var data = [];
-            for (var _i = 0; _i < arguments.length; _i++) {
-              data[_i] = arguments[_i];
-            }
-            if (data.length == 1) oldConsole.info(data[0]);
-            else oldConsole.info(data[0], data.splice(1));
-          },
-          warn: function () {
-            var data = [];
-            for (var _i = 0; _i < arguments.length; _i++) {
-              data[_i] = arguments[_i];
-            }
-            if (data.length == 1) oldConsole.warn(data[0]);
-            else oldConsole.warn(data[0], data.splice(1));
-          },
-          error: function () {
-            var data = [];
-            for (var _i = 0; _i < arguments.length; _i++) {
-              data[_i] = arguments[_i];
-            }
-            if (data.length == 1) oldConsole.error(data[0]);
-            else oldConsole.error(data[0], data.splice(1));
-          },
-          clear: function () {
-            oldConsole.clear();
-          },
-          assert: function () {
-            for (var _i = 0; _i < arguments.length; _i++) {
-              data[_i] = arguments[_i];
-            }
-            oldConsole.assert(data[0], data[1], data.splice(2));
-          },
-          group: function () {
-            for (var _i = 0; _i < arguments.length; _i++) {
-              data[_i] = arguments[_i];
-            }
-            oldConsole.group(data[0], data.splice(1));
-          },
-          groupCollapsed: function () {
-            for (var _i = 0; _i < arguments.length; _i++) {
-              data[_i] = arguments[_i];
-            }
-            oldConsole.groupCollapsed(data[0], data.splice(1));
-          },
-          groupEnd: function () {
-            oldConsole.groupEnd();
-          },
-        };
-      })(window.console);
-      window.console = newConsole;
-    </script>
-    <style>
-      * {
-        box-sizing: border-box;
-        margin: 0;
-        padding: 0;
-      }
-
-      body {
-        background: #0b1a24;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        height: 100vh;
-        overflow: hidden;
-        font-family: arial, sans-serif;
-      }
-
-      #game-wrapper {
-        position: relative;
-        display: inline-block;
-      }
-
-      #loadingCanvas {
-        display: block;
-      }
-
-      #canvas {
-        display: block;
-        visibility: hidden;
-      }
-
-      #loading-overlay {
-        position: absolute;
-        inset: 0;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 18px;
-        background: #0d2233;
-        pointer-events: none;
-      }
-
-      #loading-overlay.hidden {
-        display: none;
-      }
-
-      #loading-status {
-        color: #8ec3e3;
-        font-size: 1em;
-        letter-spacing: 0.04em;
-      }
-
-      #progress-track {
-        width: 280px;
-        height: 6px;
-        background: rgba(142, 195, 227, 0.15);
-        border-radius: 3px;
-        overflow: hidden;
-      }
-
-      #progress-fill {
-        height: 100%;
-        width: 0%;
-        background: #8ec3e3;
-        border-radius: 3px;
-        transition: width 0.3s ease;
-      }
-    </style>
-  </head>
-  <body>
-    <div id="game-wrapper" style="width: 1265px; height: 673px;">
-      <canvas id="loadingCanvas" oncontextmenu="event.preventDefault()" width="1265" height="673" style="display: none;"></canvas>
-      <canvas id="canvas" oncontextmenu="event.preventDefault()" width="1100" height="620" style="visibility: visible; cursor: default;"></canvas>
-
-      <div id="loading-overlay" class="hidden">
-        <div id="loading-status">Running...</div>
-        <div id="progress-track">
-          <div id="progress-fill" style="width: 100%;"></div>
-        </div>
-      </div>
-    </div>
-
-    <script type="text/javascript">
-      window.callad = () => {
-        window.parent.postMessage({ type: "adcall" }, "*");
-      };
-
-      var canvas = document.getElementById("loadingCanvas");
-      canvas.width =
-        window.innerWidth ||
-        document.documentElement.clientWidth ||
-        document.body.clientWidth;
-      canvas.height =
-        window.innerHeight ||
-        document.documentElement.clientHeight ||
-        document.body.clientHeight;
-
-      document.getElementById("game-wrapper").style.width = canvas.width + "px";
-      document.getElementById("game-wrapper").style.height =
-        canvas.height + "px";
-
-      window.onload = function () {
-        window.focus();
-      };
-      window.onclick = function () {
-        window.focus();
-      };
-
-      window.addEventListener(
-        "keydown",
-        function (e) {
-          if ([32, 37, 38, 39, 40].indexOf(e.keyCode) > -1) {
-            e.preventDefault();
-          }
-        },
-        false,
-      );
-
-      var Module = {
-        arguments: ["./game.love"],
-        INITIAL_MEMORY: 256000000,
-        printErr: console.error.bind(console),
-        canvas: (function () {
-          var c = document.getElementById("canvas");
-          c.addEventListener(
-            "webglcontextlost",
-            function (e) {
-              alert("WebGL context lost. You will need to reload the page.");
-              e.preventDefault();
-            },
-            false,
-          );
-          return c;
-        })(),
-        setStatus: function (text) {
-          var statusEl = document.getElementById("loading-status");
-          var overlay = document.getElementById("loading-overlay");
-
-          if (text) {
-            statusEl.textContent = text;
-          } else if (Module.remainingDependencies === 0) {
-            overlay.classList.add("hidden");
-            document.getElementById("loadingCanvas").style.display = "none";
-            document.getElementById("canvas").style.visibility = "visible";
-          }
-        },
-        totalDependencies: 0,
-        remainingDependencies: 0,
-        monitorRunDependencies: function (left) {
-          this.remainingDependencies = left;
-          this.totalDependencies = Math.max(this.totalDependencies, left);
-
-          var fill = document.getElementById("progress-fill");
-          if (this.totalDependencies > 0) {
-            var pct =
-              ((this.totalDependencies - left) / this.totalDependencies) * 100;
-            fill.style.width = pct + "%";
-          }
-
-          Module.setStatus(
-            left
-              ? "Preparing... (" +
-                  (this.totalDependencies - left) +
-                  "/" +
-                  this.totalDependencies +
-                  ")"
-              : "All downloads complete.",
-          );
-        },
-      };
-
-      Module.setStatus("Downloading...");
-
-      window.onerror = function () {
-        Module.setStatus("Exception thrown, see JavaScript console");
-        Module.setStatus = function (text) {
-          if (text) Module.printErr("[post-exception status] " + text);
-        };
-      };
-
-      var applicationLoad = function () {
-        Love(Module);
-      };
-    </script>
-    <script type="text/javascript" src="https://cdn.jsdelivr.net/gh/reeyuki/yukios-games@main/gnmath/balatro/game.js"></script>
-    <script async="" type="text/javascript" src="https://cdn.jsdelivr.net/gh/reeyuki/yukios-games@main/gnmath/balatro/love.js" onload="applicationLoad(this)"></script>
-  
-
-</body></html>
-<style>
-    #hk-save-wrapper {
-        position: fixed;
-        top: 8px;
-        right: 8px;
-        z-index: 999999;
-        display: flex;
-        flex-direction: column;
-        align-items: flex-end;
-        gap: 3px;
-        font-family: sans-serif;
-    }
-
-    #hk-toggle-btn {
-        background: rgba(15, 18, 28, 0.8);
-        color: #cbd5e1;
-        border: 1px solid #475569;
-        border-radius: 3px;
-        width: 20px;
-        height: 20px;
-        cursor: pointer;
-        font-size: 10px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 0;
-    }
-
-    #hk-toggle-btn:hover {
-        border-color: #fff;
-        color: #fff;
-    }
-
-    #hk-save-panel {
-        background: rgba(12, 15, 23, 0.85);
-        border: 1px solid #475569;
-        border-radius: 4px;
-        padding: 4px;
-        display: flex;
-        flex-direction: column;
-        gap: 3px;
-        transition: opacity 0.2s, transform 0.2s;
-        transform-origin: top right;
-    }
-
-    #hk-save-panel.oculto {
-        opacity: 0;
-        transform: scale(0.8);
-        pointer-events: none;
-    }
-
-    .hk-mini-btn {
-        background: #1e2536;
-        color: #f8fafc;
-        border: 1px solid #475569;
-        padding: 2px 6px;
-        border-radius: 3px;
-        cursor: pointer;
-        font-size: 9px;
-        font-weight: bold;
-        text-transform: uppercase;
-        min-width: 55px;
-    }
-
-    .hk-mini-btn:hover {
-        border-color: #fff;
-        background: #2a344d;
-    }
-
-    #hk-notif {
-        font-size: 9px;
-        color: #93c5fd;
-        text-shadow: 0 0 3px #000;
-        opacity: 0;
-        transition: opacity 0.2s;
-    }
-</style>
-
-<div id="hk-save-wrapper">
-    <button id="hk-toggle-btn" title="Ocultar / Mostrar" onclick="hkAlternarMenu()">👁️</button>
-    
-    <div id="hk-save-panel">
-        <button class="hk-mini-btn" onclick="hkExportarSave()">Guardar</button>
-        <button class="hk-mini-btn" onclick="document.getElementById('hk-file-input').click()">Load</button>
-        <input type="file" id="hk-file-input" accept=".json" style="display:none" onchange="hkImportarSave(event)">
-    </div>
-
-    <div id="hk-notif"></div>
-</div>
-
-<script>
-    function hkAlternarMenu() {
-        document.getElementById('hk-save-panel').classList.toggle('oculto');
-    }
-
-    // Guarda todo el progreso del navegador en un archivo descargable
-    function hkExportarSave() {
-        const datos = {};
-        for (let i = 0; i < localStorage.length; i++) {
-            const clave = localStorage.key(i);
-            datos[clave] = localStorage.getItem(clave);
-        }
-
-        const blob = new Blob([JSON.stringify(datos)], { type: "application/json" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = "hollow_knight_save.json";
-        a.click();
-        URL.revokeObjectURL(url);
-        
-        hkAviso("Guardado");
-    }
-
-    // Carga el archivo guardado y recarga el juego para aplicar el progreso
-    function hkImportarSave(event) {
-        const archivo = event.target.files[0];
-        if (!archivo) return;
-
-        const lector = new FileReader();
-        lector.onload = function(e) {
-            try {
-                const datos = JSON.parse(e.target.result);
-                for (const clave in datos) {
-                    localStorage.setItem(clave, datos[clave]);
-                }
-                hkAviso("Cargando...");
-                setTimeout(() => location.reload(), 600);
-            } catch (err) {
-                hkAviso("Error al cargar");
-            }
-        };
-        lector.readAsText(archivo);
-    }
-
-    function hkAviso(texto) {
-        const notif = document.getElementById('hk-notif');
-        notif.textContent = texto;
-        notif.style.opacity = '1';
-        setTimeout(() => { notif.style.opacity = '0'; }, 1500);
-    }
-</script>
+          info: function () { oldConsole.info.apply(oldConsole, arguments); },
+          warn: function () { oldConsole.warn.apply(oldConsole, arguments); },
+          error: function () { oldConsole.error.apply(oldConsole, arguments); },
+          clear: function () { oldConsole.clear
