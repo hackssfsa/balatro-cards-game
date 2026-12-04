@@ -368,108 +368,184 @@
   
 
 </body></html>
-<style>
-  #balatro-save-ui {
-    position: fixed;
-    bottom: 16px;
-    left: 16px;
-    z-index: 99999;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    background: #1a1d24;
-    border: 2px solid #ff4d4d;
-    border-radius: 10px;
-    padding: 8px 12px;
-    box-shadow: 0 4px 0 #8a1c1c, 0 8px 16px rgba(0,0,0,0.6);
-    font-family: 'Courier New', monospace;
-  }
-  .b-btn {
-    border: none;
-    border-radius: 6px;
-    padding: 6px 12px;
-    font-weight: bold;
-    font-size: 13px;
-    color: #fff;
-    cursor: pointer;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    transition: transform 0.1s;
-  }
-  .b-btn:active {
-    transform: translateY(2px);
-  }
-  #b-save-btn {
-    background: #009dff;
-    box-shadow: 0 3px 0 #005c99;
-  }
-  #b-load-btn {
-    background: #ff9900;
-    box-shadow: 0 3px 0 #995c00;
-  }
-  #b-status {
-    color: #a8b2c1;
-    font-size: 11px;
-    margin-left: 4px;
-  }
-</style>
-
-<div id="balatro-save-ui">
-  <button id="b-save-btn" class="b-btn">Guardar</button>
-  <button id="b-load-btn" class="b-btn">Cargar</button>
-  <input type="file" id="b-file-input" accept=".json,.save" style="display:none" />
-  <span id="b-status">Listo</span>
-</div>
-
-<script>
-  (function() {
-    const statusEl = document.getElementById('b-status');
-    const fileInput = document.getElementById('b-file-input');
-
-    // EXPORTAR PARTIDA (Descarga un archivo .save con todo el localStorage)
-    document.getElementById('b-save-btn').addEventListener('click', () => {
-      try {
-        const data = {};
-        for (let i = 0; i < localStorage.length; i++) {
-          const key = localStorage.key(i);
-          data[key] = localStorage.getItem(key);
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hollow Knight - Sistema de Guardado</title>
+    <style>
+        /* Estilos generales de fondo para simular el ambiente del juego */
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #0b0d13;
+            color: #e2e8f0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
         }
-        const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'balatro_backup_' + new Date().toISOString().slice(0,10) + '.save';
-        a.click();
-        URL.revokeObjectURL(url);
-        statusEl.textContent = '¡Guardado!';
-      } catch (e) {
-        statusEl.textContent = 'Error al guardar';
-      }
-    });
 
-    // IMPORTAR PARTIDA (Lee el archivo .save y recarga el juego)
-    document.getElementById('b-load-btn').addEventListener('click', () => {
-      fileInput.click();
-    });
-
-    fileInput.addEventListener('change', (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        try {
-          const data = JSON.parse(event.target.result);
-          localStorage.clear();
-          Object.keys(data).forEach(key => {
-            localStorage.setItem(key, data[key]);
-          });
-          statusEl.textContent = 'Cargando...';
-          setTimeout(() => location.reload(), 400);
-        } catch (err) {
-          statusEl.textContent = 'Archivo inválido';
+        /* --- CONTENEDOR SUPERIOR DERECHO --- */
+        #hk-save-wrapper {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 8px;
         }
-      };
-      reader.readAsText(file);
-    });
-  })();
-</script>
+
+        /* Botón para ocultar / mostrar el menú */
+        #toggle-btn {
+            background: rgba(15, 18, 28, 0.9);
+            color: #a5b4fc;
+            border: 1px solid #4f5b93;
+            border-radius: 50%;
+            width: 36px;
+            height: 36px;
+            cursor: pointer;
+            font-size: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 0 10px rgba(165, 180, 252, 0.2);
+            transition: all 0.3s ease;
+        }
+
+        #toggle-btn:hover {
+            background: #1e2438;
+            color: #ffffff;
+            box-shadow: 0 0 15px rgba(255, 255, 255, 0.5);
+        }
+
+        /* Panel con los botones Guardar y Load */
+        #save-panel {
+            background: rgba(12, 15, 23, 0.92);
+            border: 1px solid #64748b;
+            border-radius: 8px;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.8), inset 0 0 10px rgba(255, 255, 255, 0.05);
+            transition: opacity 0.3s ease, transform 0.3s ease;
+            transform-origin: top right;
+        }
+
+        /* Clase para ocultar el panel */
+        #save-panel.oculto {
+            opacity: 0;
+            transform: scale(0.8);
+            pointer-events: none;
+        }
+
+        /* Estilo de los botones de Hollow Knight */
+        .hk-btn {
+            background: linear-gradient(180deg, #1e2536 0%, #111520 100%);
+            color: #f8fafc;
+            border: 1px solid #475569;
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 600;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            transition: all 0.2s ease;
+            min-width: 110px;
+        }
+
+        .hk-btn:hover {
+            border-color: #ffffff;
+            box-shadow: 0 0 12px rgba(255, 255, 255, 0.4);
+            background: linear-gradient(180deg, #2a344d 0%, #181e2e 100%);
+        }
+
+        .hk-btn:active {
+            transform: scale(0.96);
+        }
+
+        /* Notificación visual al guardar/cargar */
+        #notificacion {
+            font-size: 12px;
+            color: #93c5fd;
+            text-align: right;
+            height: 16px;
+            text-shadow: 0 0 8px rgba(147, 197, 253, 0.6);
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        /* --- ÁREA DE PRUEBA (Simulación de datos del juego) --- */
+        .demo-area {
+            text-align: center;
+            background: rgba(255, 255, 255, 0.03);
+            padding: 30px;
+            border-radius: 12px;
+            border: 1px solid #1e293b;
+        }
+        .demo-area button {
+            margin: 5px;
+            padding: 8px 12px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- MENÚ FLOTANTE SUPERIOR DERECHO -->
+    <div id="hk-save-wrapper">
+        <!-- Botón para ocultar/mostrar -->
+        <button id="toggle-btn" title="Ocultar / Mostrar menú" onclick="alternarMenu()">👁️</button>
+        
+        <!-- Contenedor de botones -->
+        <div id="save-panel">
+            <button class="hk-btn" onclick="guardarPartida()">Guardar</button>
+            <button class="hk-btn" onclick="cargarPartida()">Load</button>
+        </div>
+
+        <!-- Mensaje de confirmación -->
+        <div id="notificacion"></div>
+    </div>
+
+    <!-- SIMULACIÓN DE DATOS DE HOLLOW KNIGHT PARA PROBAR QUE FUNCIONA -->
+    <div class="demo-area">
+        <h2>Estado del Caballero (Prueba)</h2>
+        <p>Geo: <strong id="geo-display">0</strong></p>
+        <p>Máscaras de Vida: <strong id="vida-display">5</strong></p>
+        <p>Zona: <strong id="zona-display">Bocasucia</strong></p>
+        <br>
+        <button onclick="cambiarDatos()">Simular avance en el juego (+100 Geo)</button>
+    </div>
+
+    <script>
+        // Estado actual del juego (ejemplo)
+        let estadoJuego = {
+            geo: 0,
+            vida: 5,
+            zona: "Bocasucia"
+        };
+
+        // Función para ocultar o mostrar el panel de Guardar/Load
+        function alternarMenu() {
+            const panel = document.getElementById('save-panel');
+            const btn = document.getElementById('toggle-btn');
+            
+            panel.classList.toggle('oculto');
+            
+            // Cambia el ícono dependiendo de si está oculto o visible
+            if (panel.classList.contains('oculto')) {
+                btn.innerHTML = '👁️‍🗨️'; // Ícono cerrado/oculto
+            } else {
+                btn.innerHTML = '👁️'; // Ícono visible
+            }
+        }
+
+        //
