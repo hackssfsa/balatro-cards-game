@@ -7,6 +7,82 @@
     <title>Balatro</title>
     <base href="https://cdn.jsdelivr.net/gh/reeyuki/yukios-games@main/gnmath/balatro/">
     <link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/gh/reeyuki/yukios-games@main/gnmath/balatro/theme/love.css">
+
+    <!-- 1. INYECCIÓN PREVIA CON CREACIÓN DE SUBCARPETAS DE PERFIL (1/, 2/, 3/) -->
+    <script>
+    (function() {
+        const pendingSave = localStorage.getItem('__BALATRO_PENDING_LOAD__');
+        if (pendingSave) {
+            localStorage.removeItem('__BALATRO_PENDING_LOAD__');
+            window.__balatroRestoring = new Promise(async (resolve) => {
+                try {
+                    const respaldo = JSON.parse(pendingSave);
+                    const fromB64 = (b64) => {
+                        const s = atob(b64);
+                        const u8 = new Uint8Array(s.length);
+                        for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i);
+                        return u8;
+                    };
+
+                    const dbs = indexedDB.databases ? await indexedDB.databases() : [];
+                    const nombres = new Set(respaldo.map(d => d.name));
+                    dbs.forEach(d => { if (d.name) nombres.add(d.name); });
+                    nombres.add('/home/web_user/.local/share/love');
+                    nombres.add('/idbfs');
+
+                    for (const dbDump of respaldo) {
+                        for (const targetName of nombres) {
+                            await new Promise((res) => {
+                                const req = indexedDB.open(targetName);
+                                req.onupgradeneeded = (ev) => {
+                                    const db = ev.target.result;
+                                    if (!db.objectStoreNames.contains('FILE_DATA')) {
+                                        db.createObjectStore('FILE_DATA');
+                                    }
+                                };
+                                req.onsuccess = (ev) => {
+                                    const db = ev.target.result;
+                                    if (!db.objectStoreNames.contains('FILE_DATA')) {
+                                        db.close();
+                                        return res();
+                                    }
+                                    const tx = db.transaction('FILE_DATA', 'readwrite');
+                                    const st = tx.objectStore('FILE_DATA');
+
+                                    for (const item of dbDump.items) {
+                                        // Asegurar que cada subcarpeta (ej: .../1) exista como directorio en IDBFS
+                                        const partes = item.k.split('/');
+                                        let rutaAcum = '';
+                                        for (let p = 1; p < partes.length - 1; p++) {
+                                            rutaAcum += '/' + partes[p];
+                                            st.put({
+                                                timestamp: new Date(item.t),
+                                                mode: 16895 // Modo directorio (040777) requerido por Emscripten
+                                            }, rutaAcum);
+                                        }
+
+                                        st.put({
+                                            timestamp: new Date(item.t),
+                                            mode: item.m || 33206,
+                                            contents: fromB64(item.b64)
+                                        }, item.k);
+                                    }
+                                    tx.oncomplete = () => { db.close(); res(); };
+                                    tx.onerror = () => { db.close(); res(); };
+                                };
+                                req.onerror = () => res();
+                            });
+                        }
+                    }
+                } catch (e) {}
+                resolve();
+            });
+        } else {
+            window.__balatroRestoring = Promise.resolve();
+        }
+    })();
+    </script>
+
     <style>
       * { box-sizing: border-box; margin: 0; padding: 0; }
       body {
@@ -133,12 +209,16 @@
       };
 
       Module.setStatus("Downloading...");
-      var applicationLoad = function () { Love(Module); };
+
+      var applicationLoad = async function () {
+        await window.__balatroRestoring;
+        Love(Module);
+      };
     </script>
     <script type="text/javascript" src="https://cdn.jsdelivr.net/gh/reeyuki/yukios-games@main/gnmath/balatro/game.js"></script>
     <script async type="text/javascript" src="https://cdn.jsdelivr.net/gh/reeyuki/yukios-games@main/gnmath/balatro/love.js" onload="applicationLoad(this)"></script>
 
-    <!-- SISTEMA DE GUARDADO Y CARGA REAL (CTRL+S = SAVE | CTRL+L = LOAD) -->
+    <!-- 2. GUARDADO Y CARGA DE PERFIL, LOGROS Y DESBLOQUEOS -->
     <script>
     (function() {
         const toast = document.getElementById('balatro-toast');
@@ -149,7 +229,7 @@
             toast.textContent = texto;
             toast.style.opacity = '1';
             clearTimeout(timer);
-            timer = setTimeout(() => { toast.style.opacity = '0'; }, 3000);
+            timer = setTimeout(() => { toast.style.opacity = '0'; }, 3500);
         }
 
         function toB64(u8) {
@@ -158,25 +238,16 @@
             return btoa(s);
         }
 
-        function fromB64(b64) {
-            const s = atob(b64);
-            const u8 = new Uint8Array(s.length);
-            for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i);
-            return u8;
-        }
-
-        // Busca y extrae TODOS los registros de FILE_DATA en cualquier base de datos IndexedDB
         async function exportarPartida() {
-            avisar("Guardando...");
+            avisar("Guardando perfil y logros...");
             try {
-                // Intentar sincronizar la RAM de Love2D hacia IndexedDB primero si FS existe
                 if (typeof FS !== 'undefined' && FS.syncfs) {
                     await new Promise(r => FS.syncfs(false, r));
                 }
 
                 const dbs = await indexedDB.databases();
                 const respaldo = [];
-                let total = 0;
+                let nombresEncontrados = [];
 
                 for (const info of dbs) {
                     if (!info.name) continue;
@@ -195,17 +266,17 @@
                             tx.oncomplete = () => {
                                 const items = [];
                                 kReq.result.forEach((k, i) => {
-                                    // Guarda archivos .jkr y carpetas de perfil de Balatro
-                                    if (typeof k === 'string' && (k.endsWith('.jkr') || k.includes('/love'))) {
+                                    // Captura cualquier archivo de perfil/logros/partida (.jkr) en cualquier subcarpeta (1/, 2/, 3/)
+                                    if (typeof k === 'string' && k.endsWith('.jkr')) {
                                         const v = vReq.result[i];
-                                        if (v && v.contents && v.contents.byteLength < 2000000) {
+                                        if (v && v.contents) {
                                             items.push({
                                                 k,
                                                 t: v.timestamp ? new Date(v.timestamp).getTime() : Date.now(),
                                                 m: v.mode || 33206,
                                                 b64: toB64(new Uint8Array(v.contents))
                                             });
-                                            total++;
+                                            nombresEncontrados.push(k.split('/').slice(-2).join('/'));
                                         }
                                     }
                                 });
@@ -220,8 +291,8 @@
                     if (dump) respaldo.push(dump);
                 }
 
-                if (total === 0) {
-                    avisar("Error: primero entra al menú de Balatro (Options) para que cree el perfil");
+                if (nombresEncontrados.length === 0) {
+                    avisar("No hay archivos aún. Entra a Play > inicia una run y sal al menú.");
                     return;
                 }
 
@@ -235,7 +306,8 @@
                 document.body.removeChild(a);
                 URL.revokeObjectURL(url);
 
-                avisar("Guardado OK (" + total + " archivos)");
+                // Te muestra exactamente qué archivos guardó (ej: settings.jkr, 1/profile.jkr, 1/meta.jkr)
+                avisar("Guardado: " + nombresEncontrados.join(", "));
             } catch (err) {
                 avisar("Error al guardar");
             }
@@ -253,62 +325,23 @@
             }
         }, true);
 
-        // Cargar archivo: limpia la base de datos vieja, escribe los datos nuevos y fuerza recarga limpia
         fileIn.addEventListener('change', function(event) {
             const file = event.target.files[0];
             if (!file) return;
 
             const reader = new FileReader();
-            reader.onload = async function(e) {
+            reader.onload = function(e) {
                 try {
-                    const respaldo = JSON.parse(e.target.result);
-                    if (!Array.isArray(respaldo) || respaldo.length === 0) {
-                        avisar("El archivo guardado está vacío");
+                    const parsed = JSON.parse(e.target.result);
+                    if (!Array.isArray(parsed) || parsed.length === 0) {
+                        avisar("Archivo vacío");
                         return;
                     }
-
-                    // 1. Obtener todas las bases de datos actuales en el navegador para inyectar en la que use Love.js
-                    const dbsActuales = await indexedDB.databases();
-                    const nombresDestino = new Set(respaldo.map(d => d.name));
-                    dbsActuales.forEach(d => { if (d.name) nombresDestino.add(d.name); });
-
-                    for (const dbDump of respaldo) {
-                        for (const targetName of nombresDestino) {
-                            await new Promise((resolve) => {
-                                const req = indexedDB.open(targetName);
-                                req.onupgradeneeded = (ev) => {
-                                    const db = ev.target.result;
-                                    if (!db.objectStoreNames.contains('FILE_DATA')) {
-                                        db.createObjectStore('FILE_DATA');
-                                    }
-                                };
-                                req.onsuccess = (ev) => {
-                                    const db = ev.target.result;
-                                    if (!db.objectStoreNames.contains('FILE_DATA')) {
-                                        db.close();
-                                        return resolve();
-                                    }
-                                    const tx = db.transaction('FILE_DATA', 'readwrite');
-                                    const st = tx.objectStore('FILE_DATA');
-                                    for (const item of dbDump.items) {
-                                        st.put({
-                                            timestamp: new Date(item.t),
-                                            mode: item.m,
-                                            contents: fromB64(item.b64)
-                                        }, item.k);
-                                    }
-                                    tx.oncomplete = () => { db.close(); resolve(); };
-                                    tx.onerror = () => { db.close(); resolve(); };
-                                };
-                                req.onerror = () => resolve();
-                            });
-                        }
-                    }
-
-                    avisar("Cargado! Reiniciando juego...");
-                    setTimeout(() => location.reload(), 700);
+                    localStorage.setItem('__BALATRO_PENDING_LOAD__', e.target.result);
+                    avisar("Restaurando perfil y logros...");
+                    setTimeout(() => location.reload(), 300);
                 } catch (err) {
-                    avisar("Error al leer el archivo");
+                    avisar("Error al leer archivo");
                 }
             };
             reader.readAsText(file);
