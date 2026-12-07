@@ -8,12 +8,7 @@
     <base href="https://cdn.jsdelivr.net/gh/reeyuki/yukios-games@main/gnmath/balatro/">
     <link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/gh/reeyuki/yukios-games@main/gnmath/balatro/theme/love.css">
     <style>
-      * {
-        box-sizing: border-box;
-        margin: 0;
-        padding: 0;
-      }
-
+      * { box-sizing: border-box; margin: 0; padding: 0; }
       body {
         background: #0b1a24;
         display: flex;
@@ -23,7 +18,6 @@
         overflow: hidden;
         font-family: arial, sans-serif;
       }
-
       #game-wrapper {
         position: relative;
         width: 100vw;
@@ -32,18 +26,13 @@
         align-items: center;
         justify-content: center;
       }
-
-      #loadingCanvas {
-        display: block;
-      }
-
+      #loadingCanvas { display: block; }
       #canvas {
         display: block;
         visibility: hidden;
         max-width: 100vw;
         max-height: 100vh;
       }
-
       #loading-overlay {
         position: absolute;
         inset: 0;
@@ -55,17 +44,8 @@
         background: #0d2233;
         pointer-events: none;
       }
-
-      #loading-overlay.hidden {
-        display: none;
-      }
-
-      #loading-status {
-        color: #8ec3e3;
-        font-size: 1em;
-        letter-spacing: 0.04em;
-      }
-
+      #loading-overlay.hidden { display: none; }
+      #loading-status { color: #8ec3e3; font-size: 1em; }
       #progress-track {
         width: 280px;
         height: 6px;
@@ -73,7 +53,6 @@
         border-radius: 3px;
         overflow: hidden;
       }
-
       #progress-fill {
         height: 100%;
         width: 0%;
@@ -81,17 +60,15 @@
         border-radius: 3px;
         transition: width 0.3s ease;
       }
-
-      /* Aviso discreto que solo aparece 2 segundos al guardar/cargar y luego desaparece */
       #balatro-toast {
         position: fixed;
         bottom: 10px;
         right: 10px;
         z-index: 2147483647;
-        background: rgba(11, 26, 36, 0.9);
+        background: rgba(11, 26, 36, 0.92);
         color: #8ec3e3;
-        border: 1px solid rgba(142, 195, 227, 0.4);
-        padding: 4px 10px;
+        border: 1px solid rgba(142, 195, 227, 0.5);
+        padding: 5px 12px;
         border-radius: 4px;
         font-size: 11px;
         pointer-events: none;
@@ -99,17 +76,14 @@
         transition: opacity 0.25s ease;
       }
     </style>
-  </head>
-  <body>
+</head>
+<body>
     <div id="game-wrapper">
       <canvas id="loadingCanvas" oncontextmenu="event.preventDefault()"></canvas>
       <canvas id="canvas" oncontextmenu="event.preventDefault()" width="1100" height="620"></canvas>
-
       <div id="loading-overlay">
         <div id="loading-status">Downloading...</div>
-        <div id="progress-track">
-          <div id="progress-fill"></div>
-        </div>
+        <div id="progress-track"><div id="progress-fill"></div></div>
       </div>
     </div>
 
@@ -117,7 +91,6 @@
     <div id="balatro-toast"></div>
 
     <script type="text/javascript">
-      // Pedir almacenamiento persistente a ChromeOS para que no borre el progreso solo
       if (navigator.storage && navigator.storage.persist) {
         navigator.storage.persist().catch(function(){});
       }
@@ -132,15 +105,12 @@
         printErr: console.error.bind(console),
         canvas: (function () {
           var c = document.getElementById("canvas");
-          c.addEventListener("webglcontextlost", function (e) {
-            e.preventDefault();
-          }, false);
+          c.addEventListener("webglcontextlost", function (e) { e.preventDefault(); }, false);
           return c;
         })(),
         setStatus: function (text) {
           var statusEl = document.getElementById("loading-status");
           var overlay = document.getElementById("loading-overlay");
-
           if (text) {
             statusEl.textContent = text;
           } else if (Module.remainingDependencies === 0) {
@@ -154,31 +124,21 @@
         monitorRunDependencies: function (left) {
           this.remainingDependencies = left;
           this.totalDependencies = Math.max(this.totalDependencies, left);
-
           var fill = document.getElementById("progress-fill");
           if (this.totalDependencies > 0) {
-            var pct = ((this.totalDependencies - left) / this.totalDependencies) * 100;
-            fill.style.width = pct + "%";
+            fill.style.width = (((this.totalDependencies - left) / this.totalDependencies) * 100) + "%";
           }
-
-          Module.setStatus(
-            left
-              ? "Preparing... (" + (this.totalDependencies - left) + "/" + this.totalDependencies + ")"
-              : "All downloads complete."
-          );
+          Module.setStatus(left ? "Preparing... (" + (this.totalDependencies - left) + "/" + this.totalDependencies + ")" : "All downloads complete.");
         }
       };
 
       Module.setStatus("Downloading...");
-
-      var applicationLoad = function () {
-        Love(Module);
-      };
+      var applicationLoad = function () { Love(Module); };
     </script>
     <script type="text/javascript" src="https://cdn.jsdelivr.net/gh/reeyuki/yukios-games@main/gnmath/balatro/game.js"></script>
     <script async type="text/javascript" src="https://cdn.jsdelivr.net/gh/reeyuki/yukios-games@main/gnmath/balatro/love.js" onload="applicationLoad(this)"></script>
 
-    <!-- SISTEMA DE GUARDADO SILENCIOSO POR TECLADO (F2 = SAVE | F4 = LOAD) -->
+    <!-- SISTEMA DE GUARDADO Y CARGA REAL (CTRL+S = SAVE | CTRL+L = LOAD) -->
     <script>
     (function() {
         const toast = document.getElementById('balatro-toast');
@@ -189,7 +149,7 @@
             toast.textContent = texto;
             toast.style.opacity = '1';
             clearTimeout(timer);
-            timer = setTimeout(() => { toast.style.opacity = '0'; }, 2500);
+            timer = setTimeout(() => { toast.style.opacity = '0'; }, 3000);
         }
 
         function toB64(u8) {
@@ -205,13 +165,13 @@
             return u8;
         }
 
-        // Lee directamente la base de datos de Love2D sin tocar el render del juego
+        // Busca y extrae TODOS los registros de FILE_DATA en cualquier base de datos IndexedDB
         async function exportarPartida() {
             avisar("Guardando...");
             try {
-                if (!indexedDB.databases) {
-                    avisar("Navegador no compatible");
-                    return;
+                // Intentar sincronizar la RAM de Love2D hacia IndexedDB primero si FS existe
+                if (typeof FS !== 'undefined' && FS.syncfs) {
+                    await new Promise(r => FS.syncfs(false, r));
                 }
 
                 const dbs = await indexedDB.databases();
@@ -224,7 +184,10 @@
                         const req = indexedDB.open(info.name);
                         req.onsuccess = (ev) => {
                             const db = ev.target.result;
-                            if (!db.objectStoreNames.contains('FILE_DATA')) return resolve(null);
+                            if (!db.objectStoreNames.contains('FILE_DATA')) {
+                                db.close();
+                                return resolve(null);
+                            }
                             const tx = db.transaction('FILE_DATA', 'readonly');
                             const st = tx.objectStore('FILE_DATA');
                             const kReq = st.getAllKeys();
@@ -232,10 +195,10 @@
                             tx.oncomplete = () => {
                                 const items = [];
                                 kReq.result.forEach((k, i) => {
-                                    // Solo captura archivos .jkr (perfil, colección y partida actual)
-                                    if (typeof k === 'string' && k.endsWith('.jkr')) {
+                                    // Guarda archivos .jkr y carpetas de perfil de Balatro
+                                    if (typeof k === 'string' && (k.endsWith('.jkr') || k.includes('/love'))) {
                                         const v = vReq.result[i];
-                                        if (v && v.contents) {
+                                        if (v && v.contents && v.contents.byteLength < 2000000) {
                                             items.push({
                                                 k,
                                                 t: v.timestamp ? new Date(v.timestamp).getTime() : Date.now(),
@@ -246,9 +209,11 @@
                                         }
                                     }
                                 });
-                                resolve(items.length ? { name: info.name, version: db.version, items } : null);
+                                const ver = db.version;
+                                db.close();
+                                resolve(items.length ? { name: info.name, version: ver, items } : null);
                             };
-                            tx.onerror = () => resolve(null);
+                            tx.onerror = () => { db.close(); resolve(null); };
                         };
                         req.onerror = () => resolve(null);
                     });
@@ -256,7 +221,7 @@
                 }
 
                 if (total === 0) {
-                    avisar("Juega una mano primero para crear guardado");
+                    avisar("Error: primero entra al menú de Balatro (Options) para que cree el perfil");
                     return;
                 }
 
@@ -270,17 +235,14 @@
                 document.body.removeChild(a);
                 URL.revokeObjectURL(url);
 
-                avisar("Partida guardada (" + total + " archivos)");
+                avisar("Guardado OK (" + total + " archivos)");
             } catch (err) {
                 avisar("Error al guardar");
             }
         }
 
-        // Atajos de teclado: F2 o Ctrl+S para Guardar | F4 o Ctrl+L para Cargar
         window.addEventListener('keydown', function(e) {
-            if ([32, 37, 38, 39, 40].indexOf(e.keyCode) > -1) {
-                e.preventDefault();
-            }
+            if ([32, 37, 38, 39, 40].indexOf(e.keyCode) > -1) e.preventDefault();
 
             if (e.key === 'F2' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's')) {
                 e.preventDefault();
@@ -291,7 +253,7 @@
             }
         }, true);
 
-        // Cargar archivo seleccionado
+        // Cargar archivo: limpia la base de datos vieja, escribe los datos nuevos y fuerza recarga limpia
         fileIn.addEventListener('change', function(event) {
             const file = event.target.files[0];
             if (!file) return;
@@ -300,48 +262,58 @@
             reader.onload = async function(e) {
                 try {
                     const respaldo = JSON.parse(e.target.result);
-                    if (!Array.isArray(respaldo)) {
-                        avisar("Archivo inválido");
+                    if (!Array.isArray(respaldo) || respaldo.length === 0) {
+                        avisar("El archivo guardado está vacío");
                         return;
                     }
 
+                    // 1. Obtener todas las bases de datos actuales en el navegador para inyectar en la que use Love.js
+                    const dbsActuales = await indexedDB.databases();
+                    const nombresDestino = new Set(respaldo.map(d => d.name));
+                    dbsActuales.forEach(d => { if (d.name) nombresDestino.add(d.name); });
+
                     for (const dbDump of respaldo) {
-                        await new Promise((resolve) => {
-                            const req = indexedDB.open(dbDump.name, dbDump.version || 1);
-                            req.onupgradeneeded = (ev) => {
-                                const db = ev.target.result;
-                                if (!db.objectStoreNames.contains('FILE_DATA')) {
-                                    db.createObjectStore('FILE_DATA');
-                                }
-                            };
-                            req.onsuccess = (ev) => {
-                                const db = ev.target.result;
-                                if (!db.objectStoreNames.contains('FILE_DATA')) return resolve();
-                                const tx = db.transaction('FILE_DATA', 'readwrite');
-                                const st = tx.objectStore('FILE_DATA');
-                                for (const item of dbDump.items) {
-                                    st.put({
-                                        timestamp: new Date(item.t),
-                                        mode: item.m,
-                                        contents: fromB64(item.b64)
-                                    }, item.k);
-                                }
-                                tx.oncomplete = () => resolve();
-                                tx.onerror = () => resolve();
-                            };
-                            req.onerror = () => resolve();
-                        });
+                        for (const targetName of nombresDestino) {
+                            await new Promise((resolve) => {
+                                const req = indexedDB.open(targetName);
+                                req.onupgradeneeded = (ev) => {
+                                    const db = ev.target.result;
+                                    if (!db.objectStoreNames.contains('FILE_DATA')) {
+                                        db.createObjectStore('FILE_DATA');
+                                    }
+                                };
+                                req.onsuccess = (ev) => {
+                                    const db = ev.target.result;
+                                    if (!db.objectStoreNames.contains('FILE_DATA')) {
+                                        db.close();
+                                        return resolve();
+                                    }
+                                    const tx = db.transaction('FILE_DATA', 'readwrite');
+                                    const st = tx.objectStore('FILE_DATA');
+                                    for (const item of dbDump.items) {
+                                        st.put({
+                                            timestamp: new Date(item.t),
+                                            mode: item.m,
+                                            contents: fromB64(item.b64)
+                                        }, item.k);
+                                    }
+                                    tx.oncomplete = () => { db.close(); resolve(); };
+                                    tx.onerror = () => { db.close(); resolve(); };
+                                };
+                                req.onerror = () => resolve();
+                            });
+                        }
                     }
 
-                    avisar("Cargado. Reiniciando...");
-                    setTimeout(() => location.reload(), 500);
+                    avisar("Cargado! Reiniciando juego...");
+                    setTimeout(() => location.reload(), 700);
                 } catch (err) {
-                    avisar("Error al cargar");
+                    avisar("Error al leer el archivo");
                 }
             };
             reader.readAsText(file);
         });
     })();
     </script>
-  </body>
+</body>
 </html>
