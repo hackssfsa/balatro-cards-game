@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en-us">
+<head>
+<base href="https://cdn.jsdelivr.net/gh/reeyuki/yukios-games@main/gnmath/balatro/">
+<script>
+(function() {
+  const ROOT_BASE = "https://cdn.jsdelivr.net/gh/reeyuki/yukios-games@main/";
+  const ASSET_DIR_BASE = "https://cdn.jsdelivr.net/gh/reeyuki/yukios-games@main/gnmath/balatro/";
+
+  function resolve(url) {
+    if (typeof url !== 'string' || !url) return url;
+    if (url.startsWith('blob:') || url.startsWith('data:') || url.startsWith('http://') || url.startsWith('https://')) return url;
+    let p = url;
+    if (p.startsWith('./')) p = p.slice(2);
+    if (p.startsWith('/')) {
+      p = p.slice(1);
+      if (p.startsWith('_next/')) return ASSET_DIR_BASE + p;
+      if (p.startsWith('static/games/')) p = p.replace('static/games/', '');
+      return ROOT_BASE + p;
+    }
+    return ASSET_DIR_BASE + p;
+  }
+
+  // Redirigir XHR de game.love a la URL completa de jsDelivr para evitar el bloqueo de file:///
+  const _xhrOpen = XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open = function(method, url, async, user, password) {
+    return _xhrOpen.call(this, method, resolve(url), async !== false, user, password);
+  };
+
+  const _createElement = document.createElement.bind(document);
+  document.createElement = function(tag) {
+    const el = _createElement(tag);
+    const tagName = tag.toLowerCase();
+    if (tagName === 'script') {
+      let _src = '';
+      Object.defineProperty(el, 'src', {
+        get() { return _src; },
+        set(val) { _src = resolve(val); },
+        configurable: true
+      });
+    }
+    return el;
+  };
+})();
+</script>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no, minimum-scale=1, maximum-scale=1">
+    <title>Balatro</title>
+    <link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/gh/reeyuki/yukios-games@main/gnmath/balatro/theme/love.css">
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        background: #0b1a24;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 100vh;
+        overflow: hidden;
+        font-family: arial, sans-serif;
+      }
+      #game-wrapper {
+        position: relative;
+        width: 100vw;
+        height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      #loadingCanvas { display: block; }
+      #canvas {
+        display: block;
+        visibility: hidden;
+        max-width: 100vw;
+        max-height: 100vh;
+      }
+      #loading-overlay {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        background: #0d2233;
+        pointer-events: none;
+      }
+      #loading-overlay.hidden { display: none; }
+      #loading-status { color: #8ec3e3; font-size: 1em; letter-spacing: 0.04em; }
+      #progress-track {
+        width: 280px;
+        height: 6px;
+        background: rgba(142, 195, 227, 0.15);
+        border-radius: 3px;
+        overflow: hidden;
+      }
+      #progress-fill {
+        height: 100%;
+        width: 0%;
+        background: #8ec3e3;
+        border-radius: 3px;
+        transition: width 0.3s ease;
+      }
+      #balatro-toast {
+        position: fixed;
+        bottom: 10px;
+        right: 10px;
+        z-index: 2147483647;
+        background: rgba(11, 26, 36, 0.94);
+        color: #8ec3e3;
+        border: 1px solid rgba(142, 195, 227, 0.55);
+        padding: 6px 12px;
+        border-radius: 4px;
+        font-size: 11px;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.25s ease;
+      }
+
+      #balatro-save-controls {
+        position: fixed;
+        top: 12px;
+        right: 12px;
+        z-index: 2147483646;
+        display: flex;
+        gap: 8px;
+        font-family: Arial, sans-serif;
+      }
+      #balatro-save-controls button {
+        border: 1px solid #8ec3e3;
+        border-radius: 6px;
+        padding: 9px 14px;
+        color: #fff;
+        background: rgba(11, 26, 36, 0.96);
+        font-size: 14px;
+        font-weight: bold;
+        cursor: pointer;
+      }
+      #balatro-save-controls button:hover {
+        background: #17415b;
+      }
+      #balatro-save-controls button:focus-visible {
+        outline: 2px solid white;
+        outline-offset: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="game-wrapper">
+      <canvas id="loadingCanvas" oncontextmenu="event.preventDefault()"></canvas>
+      <canvas id="canvas" oncontextmenu="event.preventDefault()" width="1100" height="620"></canvas>
+
+      <div id="loading-overlay">
+        <div id="loading-status">Downloading...</div>
+        <div id="progress-track">
+          <div id="progress-fill"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="balatro-save-controls">
+      <button type="button" id="balatro-save-button">Save</button>
+      <button type="button" id="balatro-load-button">Load</button>
+    </div>
+    <input type="file" id="b-file-in" accept=".json" style="display:none;">
+    <div id="balatro-toast"></div>
+
+    <script type="text/javascript">
+      var canvas = document.getElementById("loadingCanvas");
+      canvas.width = window.innerWidth || document.documentElement.clientWidth || document.body.clientWidth;
+      canvas.height = window.innerHeight || document.documentElement.clientHeight || document.body.clientHeight;
+
+      window.onload = function () { window.focus(); };
+      window.onclick = function () { window.focus(); };
+
+      window.addEventListener("keydown", function (e) {
+        if ([32, 37, 38, 39, 40].indexOf(e.keyCode) > -1) {
+          e.preventDefault();
+        }
+      }, false);
+
+      var Module = {
+        arguments: ["./game.love"],
+        INITIAL_MEMORY: 256000000,
+        printErr: console.error.bind(console),
+        canvas: (function () {
+          var c = document.getElementById("canvas");
+          c.addEventListener("webglcontextlost", function (e) {
+            e.preventDefault();
+          }, false);
+          return c;
+        })(),
+        setStatus: function (text) {
+          var statusEl = document.getElementById("loading-status");
+          var overlay = document.getElementById("loading-overlay");
+
+          if (text) {
+            statusEl.textContent = text;
+          } else if (Module.remainingDependencies === 0) {
+            overlay.classList.add("hidden");
+            document.getElementById("loadingCanvas").style.display = "none";
+            document.getElementById("canvas").style.visibility = "visible";
+          }
+        },
+        totalDependencies: 0,
+        remainingDependencies: 0,
+        monitorRunDependencies: function (left) {
+          this.remainingDependencies = left;
+          this.totalDependencies = Math.max(this.totalDependencies, left);
+
+          var fill = document.getElementById("progress-fill");
+          if (this.totalDependencies > 0) {
+            var pct = ((this.totalDependencies - left) / this.totalDependencies) * 100;
+            fill.style.width = pct + "%";
+          }
+
+          Module.setStatus(
+            left
+              ? "Preparing... (" + (this.totalDependencies - left) + "/" + this.totalDependencies + ")"
+              : "All downloads complete."
+          );
+        }
+      };
+
+      Module.setStatus("Downloading...");
+
+      var applicationLoad = function () {
+        Love(Module);
+      };
+    </script>
+    <script type="text/javascript" src="https://cdn.jsdelivr.net/gh/reeyuki/yukios-games@main/gnmath/balatro/game.js"></script>
+    <script async="" type="text/javascript" src="https://cdn.jsdelivr.net/gh/reeyuki/yukios-games@main/gnmath/balatro/love.js" onload="applicationLoad(this)"></script>
+
+    <!-- Save/load backup helpers -->
+    <script>
+    (() => {
+      const toast = document.getElementById("balatro-toast");
+      const fileInput = document.getElementById("b-file-in");
+      const saveButton = document.getElementById("balatro-save-button");
+      const loadButton = document.getElementById("balatro-load-button");
+      let toastTimer;
+
+      function notify(message) {
+        toast.textContent = message;
+        toast.style.opacity = "1";
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { toast.style.opacity = "0"; }, 4000);
+      }
+
+      function getFS() {
+        if (typeof FS !== "undefined") return FS;
+        if (window.Module && window.Module.FS) return window.Module.FS;
+        return null;
+      }
+
+      function syncFS(populate = false) {
+        const fs = getFS();
+        if (!fs || typeof fs.syncfs !== "function") {
+          return Promise.reject(new Error("Game storage is not ready yet."));
+        }
+        return new Promise((resolve, reject) => {
+          fs.syncfs(populate, error => error ? reject(error) : resolve());
+        });
+      }
+
+      function toBase64(value) {
+        const bytes = value instanceof Uint8Array ? value : new Uint8Array(value);
+        let binary = "";
+        const chunkSize = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunkSize) {
+          binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+        }
+        return btoa(binary);
+      }
+
+      function fromBase64(value) {
+        const binary = atob(value);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        return bytes;
+      }
+
+      function readDatabase(name) {
+        return new Promise((resolve, reject) => {
+          const request = indexedDB.open(name);
+          request.onerror = () => reject(request.error || new Error("Could not open save database."));
+          request.onsuccess = () => {
+            const db = request.result;
+            if (!db.objectStoreNames.contains("FILE_DATA")) {
+              db.close();
+              resolve(null);
+              return;
+            }
+            const tx = db.transaction("FILE_DATA", "readonly");
+            const store = tx.objectStore("FILE_DATA");
+            const keysRequest = store.getAllKeys();
+            const valuesRequest = store.getAll();
+            tx.oncomplete = () => {
+              const items = [];
+              keysRequest.result.forEach((key, index) => {
+                const value = valuesRequest.result[index];
+                if (typeof key === "string" && key.endsWith(".jkr") &&
+                    value && value.contents != null) {
+                  items.push({
+                    key,
+                    timestamp: Number(value.timestamp) || Date.now(),
+                    mode: Number(value.mode) || 33206,
+                    contents: toBase64(value.contents)
+                  });
+                }
+              });
+              db.close();
+              resolve(items.length ? { name, items } : null);
+            };
+            tx.onerror = () => {
+              const error = tx.error || new Error("Could not read save database.");
+              db.close();
+              reject(error);
+            };
+          };
+        });
+      }
+
+      async function exportSave() {
+        try {
+          notify("Saving...");
+          // Flush the game's virtual filesystem to IndexedDB before exporting.
+          await syncFS(false);
+          if (!indexedDB.databases) {
+            throw new Error("This browser cannot list game save databases.");
+          }
+
+          const databaseInfo = await indexedDB.databases();
+          const backup = [];
+          for (const info of databaseInfo) {
+            if (!info.name) continue;
+            const dump = await readDatabase(info.name);
+            if (dump) backup.push(dump);
+          }
+
+          if (!backup.length) {
+            notify("No game save found yet. Play until the game creates a save, then try again.");
+            return;
+          }
+
+          const blob = new Blob([JSON.stringify({
+            format: "balatro-save-backup-v1",
+            databases: backup
+          })], { type: "application/json" });
+
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = "balatro_save.json";
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          notify("Backup downloaded: balatro_save.json");
+        } catch (error) {
+          console.error("Balatro save error:", error);
+          notify("Save failed. Check that the game has finished loading.");
+        }
+      }
+
+      function writeDatabase(dump) {
+        return new Promise((resolve, reject) => {
+          if (!dump || typeof dump.name !== "string" || !Array.isArray(dump.items)) {
+            reject(new Error("The backup file has an invalid database entry."));
+            return;
+          }
+
+          const request = indexedDB.open(dump.name);
+          request.onerror = () => reject(request.error || new Error("Could not open destination database."));
+          request.onupgradeneeded = () => {
+            const db = request.result;
+            if (!db.objectStoreNames.contains("FILE_DATA")) {
+              db.createObjectStore("FILE_DATA");
+            }
+          };
+          request.onsuccess = () => {
+            const db = request.result;
+            if (!db.objectStoreNames.contains("FILE_DATA")) {
+              db.close();
+              reject(new Error("The destination database has no FILE_DATA store."));
+              return;
+            }
+
+            let tx;
+            try {
+              tx = db.transaction("FILE_DATA", "readwrite");
+              const store = tx.objectStore("FILE_DATA");
+              for (const item of dump.items) {
+                if (!item || typeof item.key !== "string" || typeof item.contents !== "string") continue;
+                store.put({
+                  timestamp: Number(item.timestamp) || Date.now(),
+                  mode: Number(item.mode) || 33206,
+                  contents: fromBase64(item.contents)
+                }, item.key);
+              }
+            } catch (error) {
+              db.close();
+              reject(error);
+              return;
+            }
+
+            tx.oncomplete = () => { db.close(); resolve(); };
+            tx.onerror = () => {
+              const error = tx.error || new Error("Could not write save data.");
+              db.close();
+              reject(error);
+            };
+            tx.onabort = () => {
+              const error = tx.error || new Error("Save restore was cancelled.");
+              db.close();
+              reject(error);
+            };
+          };
+        });
+      }
+
+      async function importSave(file) {
+        try {
+          notify("Reading backup...");
+          const text = await file.text();
+          const parsed = JSON.parse(text);
+
+          // Accept the old array format as well as the new named backup format.
+          const databases = Array.isArray(parsed)
+            ? parsed.map(db => ({
+                name: db.name,
+                items: (db.items || []).map(item => ({
+                  key: item.k,
+                  timestamp: item.t,
+                  mode: item.m,
+                  contents: item.b64
+                }))
+              }))
+            : (parsed.databases || parsed.idb || []);
+
+          if (!Array.isArray(databases) || !databases.length) {
+            throw new Error("The backup file contains no save databases.");
+          }
+
+          // Important: each dump is restored ONLY to its own database.
+          // Never copy every database's files into every other database.
+          for (const dump of databases) {
+            await writeDatabase(dump);
+          }
+
+          // Ask IDBFS to load the restored files into the game's virtual filesystem.
+          await syncFS(true);
+          notify("Save loaded. Reloading the game...");
+          setTimeout(() => window.location.reload(), 1200);
+        } catch (error) {
+          console.error("Balatro load error:", error);
+          notify("Load failed. Make sure this is a Balatro backup JSON file.");
+        } finally {
+          fileInput.value = "";
+        }
+      }
+
+      // Keep the game's virtual filesystem synced periodically.
+      setInterval(() => {
+        try {
+          const fs = getFS();
+          if (fs && typeof fs.syncfs === "function") {
+            fs.syncfs(false, error => {
+              if (error) console.warn("Automatic game save sync failed:", error);
+            });
+          }
+        } catch (error) {
+          console.warn("Automatic game save sync failed:", error);
+        }
+      }, 10000);
+
+      saveButton.addEventListener("click", exportSave);
+      loadButton.addEventListener("click", () => {
+        fileInput.value = "";
+        fileInput.click();
+      });
+
+      window.addEventListener("keydown", event => {
+        const key = event.key.toLowerCase();
+        if (event.key === "F2" || ((event.ctrlKey || event.metaKey) && key === "s")) {
+          event.preventDefault();
+          exportSave();
+        } else if (event.key === "F4" || ((event.ctrlKey || event.metaKey) && key === "l")) {
+          event.preventDefault();
+          fileInput.value = "";
+          fileInput.click();
+        }
+      }, true);
+
+      fileInput.addEventListener("change", event => {
+        const file = event.target.files && event.target.files[0];
+        if (file) importSave(file);
+      });
+    })();
+    </script>
+  </body>
+</html>
