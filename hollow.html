@@ -1,303 +1,902 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en-us">
-  <head>
-    <meta charset="utf-8" />
-    <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1, shrink-to-fit=no, minimum-scale=1, maximum-scale=1"
-    />
-    <title>Balatro</title>
-    <link rel="stylesheet" type="text/css" href="theme/love.css" />
-    <script>
-      var newConsole = (function (oldConsole) {
-        return {
-          log: function () {
-            var data = [];
-            for (var _i = 0; _i < arguments.length; _i++) {
-              data[_i] = arguments[_i];
-            }
-            if (
-              data.length == 1
-            ) //Start looking for api's (And dont show anything)
-            {
-              if (
-                typeof data[0] == "string" &&
-                data[0].indexOf("callJavascriptFunction") != -1
-              ) //Contains function
-              {
-                // oldConsole.log(data[0]);
-                try {
-                  return eval(data[0].split("callJavascriptFunction ")[1]);
-                } catch (e) {
-                  oldConsole.error(
-                    "Something went wrong with your callJS: \nCode: " +
-                      data[0].split("callJavascriptFunction ")[1] +
-                      "\nError: '" +
-                      e.message +
-                      "'",
-                  );
-                  return null;
-                }
-              } else {
-                oldConsole.log(data[0]);
-                return null;
-              }
-            } else oldConsole.log(data[0], data.splice(1));
-            return null;
-          },
-          info: function () {
-            var data = [];
-            for (var _i = 0; _i < arguments.length; _i++) {
-              data[_i] = arguments[_i];
-            }
-            if (data.length == 1) oldConsole.info(data[0]);
-            else oldConsole.info(data[0], data.splice(1));
-          },
-          warn: function () {
-            var data = [];
-            for (var _i = 0; _i < arguments.length; _i++) {
-              data[_i] = arguments[_i];
-            }
-            if (data.length == 1) oldConsole.warn(data[0]);
-            else oldConsole.warn(data[0], data.splice(1));
-          },
-          error: function () {
-            var data = [];
-            for (var _i = 0; _i < arguments.length; _i++) {
-              data[_i] = arguments[_i];
-            }
-            if (data.length == 1) oldConsole.error(data[0]);
-            else oldConsole.error(data[0], data.splice(1));
-          },
-          clear: function () {
-            oldConsole.clear();
-          },
-          assert: function () {
-            for (var _i = 0; _i < arguments.length; _i++) {
-              data[_i] = arguments[_i];
-            }
-            oldConsole.assert(data[0], data[1], data.splice(2));
-          },
-          group: function () {
-            for (var _i = 0; _i < arguments.length; _i++) {
-              data[_i] = arguments[_i];
-            }
-            oldConsole.group(data[0], data.splice(1));
-          },
-          groupCollapsed: function () {
-            for (var _i = 0; _i < arguments.length; _i++) {
-              data[_i] = arguments[_i];
-            }
-            oldConsole.groupCollapsed(data[0], data.splice(1));
-          },
-          groupEnd: function () {
-            oldConsole.groupEnd();
-          },
-        };
-      })(window.console);
-      window.console = newConsole;
-    </script>
-    <style>
-      * {
-        box-sizing: border-box;
-        margin: 0;
-        padding: 0;
+<head>
+<base href="https://jsdelivr.net">
+<meta charset="utf-8">
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Unity WebGL Player | Hollow Knight</title>
+<link rel="shortcut icon" href="TemplateData/favicon.ico">
+<link rel="stylesheet" href="TemplateData/style.css">
+<script>
+
+    (function() {
+
+      const isVideoUrl = (val) =>
+
+        typeof val === 'string' &&
+
+        (val.includes('StreamingAssets') || /\.(mp4|webm|ogv|mov)(\?|$)/i.test(val));
+ 
+      function mockVideoElement(video) {
+
+        if (video.__hkMocked) return;
+
+        video.__hkMocked = true;
+ 
+        Object.defineProperties(video, {
+
+          readyState: { get: () => 4, configurable: true },
+
+          networkState: { get: () => 1, configurable: true },
+
+          videoWidth: { get: () => 1280, configurable: true },
+
+          videoHeight: { get: () => 720, configurable: true },
+
+          duration: { get: () => 0.15, configurable: true },
+
+          paused: { get: () => false, configurable: true },
+
+          ended: { get: () => true, configurable: true },
+
+          error: { get: () => null, configurable: true }
+
+        });
+
       }
+ 
+      const srcDesc = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src');
 
-      body {
-        background: #0b1a24;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        height: 100vh;
-        overflow: hidden;
-        font-family: arial, sans-serif;
-      }
+      Object.defineProperty(HTMLMediaElement.prototype, 'src', {
 
-      #game-wrapper {
-        position: relative;
-        display: inline-block;
-      }
+        get: function() {
 
-      #loadingCanvas {
-        display: block;
-      }
+          return srcDesc.get.call(this);
 
-      #canvas {
-        display: block;
-        visibility: hidden;
-      }
-
-      #loading-overlay {
-        position: absolute;
-        inset: 0;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 18px;
-        background: #0d2233;
-        pointer-events: none;
-      }
-
-      #loading-overlay.hidden {
-        display: none;
-      }
-
-      #loading-status {
-        color: #8ec3e3;
-        font-size: 1em;
-        letter-spacing: 0.04em;
-      }
-
-      #progress-track {
-        width: 280px;
-        height: 6px;
-        background: rgba(142, 195, 227, 0.15);
-        border-radius: 3px;
-        overflow: hidden;
-      }
-
-      #progress-fill {
-        height: 100%;
-        width: 0%;
-        background: #8ec3e3;
-        border-radius: 3px;
-        transition: width 0.3s ease;
-      }
-    </style>
-  </head>
-  <body>
-    <div id="game-wrapper">
-      <canvas
-        id="loadingCanvas"
-        oncontextmenu="event.preventDefault()"
-      ></canvas>
-      <canvas
-        id="canvas"
-        oncontextmenu="event.preventDefault()"
-        width="100%"
-        height="100%"
-      ></canvas>
-
-      <div id="loading-overlay">
-        <div id="loading-status">Loading...</div>
-        <div id="progress-track">
-          <div id="progress-fill"></div>
-        </div>
-      </div>
-    </div>
-
-    <script type="text/javascript">
-      window.callad = () => {
-        window.parent.postMessage({ type: "adcall" }, "*");
-      };
-
-      var canvas = document.getElementById("loadingCanvas");
-      canvas.width =
-        window.innerWidth ||
-        document.documentElement.clientWidth ||
-        document.body.clientWidth;
-      canvas.height =
-        window.innerHeight ||
-        document.documentElement.clientHeight ||
-        document.body.clientHeight;
-
-      document.getElementById("game-wrapper").style.width = canvas.width + "px";
-      document.getElementById("game-wrapper").style.height =
-        canvas.height + "px";
-
-      window.onload = function () {
-        window.focus();
-      };
-      window.onclick = function () {
-        window.focus();
-      };
-
-      window.addEventListener(
-        "keydown",
-        function (e) {
-          if ([32, 37, 38, 39, 40].indexOf(e.keyCode) > -1) {
-            e.preventDefault();
-          }
         },
-        false,
+
+        set: function(val) {
+
+          if (isVideoUrl(val)) {
+
+            mockVideoElement(this);
+
+            setTimeout(() => {
+
+              this.dispatchEvent(new Event('loadstart'));
+
+              this.dispatchEvent(new Event('loadedmetadata'));
+
+              this.dispatchEvent(new Event('loadeddata'));
+
+              this.dispatchEvent(new Event('canplay'));
+
+              this.dispatchEvent(new Event('canplaythrough'));
+
+            }, 25);
+
+            return;
+
+          }
+
+          srcDesc.set.call(this, val);
+
+        },
+
+        configurable: true
+
+      });
+ 
+      const _setAttribute = Element.prototype.setAttribute;
+
+      Element.prototype.setAttribute = function(name, val) {
+
+        if (this instanceof HTMLMediaElement && name.toLowerCase() === 'src' && isVideoUrl(val)) {
+
+          this.src = val;
+
+          return;
+
+        }
+
+        return _setAttribute.call(this, name, val);
+
+      };
+ 
+      const _play = HTMLMediaElement.prototype.play;
+
+      HTMLMediaElement.prototype.play = function() {
+
+        if (this instanceof HTMLVideoElement || this.__hkMocked) {
+
+          mockVideoElement(this);
+
+          this.muted = true;
+
+          setTimeout(() => {
+
+            this.dispatchEvent(new Event('playing'));
+
+            this.dispatchEvent(new Event('timeupdate'));
+
+            this.dispatchEvent(new Event('ended'));
+
+          }, 60);
+
+          return Promise.resolve();
+
+        }
+
+        return _play.apply(this, arguments);
+
+      };
+
+    })();
+</script>
+<style>
+
+    html,
+
+    body {
+
+      margin: 0;
+
+      padding: 0;
+
+      height: 100%;
+
+      overflow: hidden;
+
+      background: #231f20;
+
+    }
+ 
+    #unity-container {
+
+      width: 100%;
+
+      height: 100%;
+
+      position: fixed;
+
+      top: 0;
+
+      left: 0;
+
+    }
+ 
+    #hk-save-wrapper {
+
+      position: fixed;
+
+      top: 8px;
+
+      right: 8px;
+
+      z-index: 999999;
+
+      display: flex;
+
+      flex-direction: column;
+
+      align-items: flex-end;
+
+      gap: 3px;
+
+      font-family: sans-serif;
+
+    }
+ 
+    #hk-toggle-btn {
+
+      background: rgba(15, 18, 28, 0.8);
+
+      color: #cbd5e1;
+
+      border: 1px solid #475569;
+
+      border-radius: 3px;
+
+      width: 22px;
+
+      height: 22px;
+
+      cursor: pointer;
+
+      font-size: 11px;
+
+      display: flex;
+
+      align-items: center;
+
+      justify-content: center;
+
+      padding: 0;
+
+    }
+ 
+    #hk-toggle-btn:hover {
+
+      border-color: #fff;
+
+      color: #fff;
+
+    }
+ 
+    #hk-save-panel {
+
+      background: rgba(12, 15, 23, 0.85);
+
+      border: 1px solid #475569;
+
+      border-radius: 4px;
+
+      padding: 4px;
+
+      display: flex;
+
+      flex-direction: column;
+
+      gap: 3px;
+
+      transition: opacity 0.2s, transform 0.2s;
+
+      transform-origin: top right;
+
+    }
+ 
+    #hk-save-panel.oculto {
+
+      opacity: 0;
+
+      transform: scale(0.8);
+
+      pointer-events: none;
+
+    }
+ 
+    .hk-mini-btn {
+
+      background: #1e2536;
+
+      color: #f8fafc;
+
+      border: 1px solid #475569;
+
+      padding: 3px 8px;
+
+      border-radius: 3px;
+
+      cursor: pointer;
+
+      font-size: 10px;
+
+      font-weight: bold;
+
+      text-transform: uppercase;
+
+      min-width: 60px;
+
+    }
+ 
+    .hk-mini-btn:hover {
+
+      border-color: #fff;
+
+      background: #2a344d;
+
+    }
+ 
+    #hk-notif {
+
+      font-size: 10px;
+
+      color: #93c5fd;
+
+      text-shadow: 0 0 3px #000;
+
+      opacity: 0;
+
+      transition: opacity 0.2s;
+
+    }
+</style>
+</head>
+ 
+<body>
+<div id="loading-text" style="
+
+        color: white;
+
+        font-size: 48px;
+
+        font-family: cursive;
+
+        text-align: center;
+
+        margin-top: 20px;
+
+      ">LOADING... 0.00 MB / 860.36 MB</div>
+<div id="unity-container" class="unity-desktop">
+<canvas id="unity-canvas" width="1364" height="674" style="width: 1364px; height: 674px;"></canvas>
+<div id="unity-loading-bar" style="display: block;">
+<div id="unity-logo"></div>
+<div id="unity-progress-bar-empty">
+<div id="unity-progress-bar-full" style="width: 0%;"></div>
+</div>
+</div>
+<div id="unity-mobile-warning">
+
+      WebGL builds are not supported on mobile devices.
+</div>
+</div>
+ 
+  <div id="hk-save-wrapper">
+<button id="hk-toggle-btn" title="Ocultar / Mostrar" onclick="hkAlternarMenu()">👁️</button>
+<div id="hk-save-panel">
+<button class="hk-mini-btn" onclick="hkExportarSave()">Guardar</button>
+<button class="hk-mini-btn" onclick="document.getElementById('hk-file-input').click()">Load</button>
+<input type="file" id="hk-file-input" accept=".json" style="display:none" onchange="hkImportarSave(event)">
+</div>
+<div id="hk-notif"></div>
+</div>
+ 
+  <script>
+
+    var loadingText = document.querySelector("#loading-text");
+
+    let totalBytes = 0;
+
+    let loadedBytes = 0;
+ 
+    async function getSize(url) {
+
+      try {
+
+        const res = await fetch(url, { method: "HEAD" });
+
+        return parseInt(res.headers.get("Content-Length") || "0", 10);
+
+      } catch {
+
+        return 0;
+
+      }
+
+    }
+ 
+    async function fetchWithProgress(url) {
+
+      const response = await fetch(url);
+
+      const reader = response.body.getReader();
+
+      let chunks = [];
+
+      let received = 0;
+
+      while (true) {
+
+        const { done, value } = await reader.read();
+
+        if (done) break;
+
+        received += value.length;
+
+        loadedBytes += value.length;
+
+        chunks.push(value);
+
+        let mbDone = (loadedBytes / (1024 * 1024)).toFixed(2);
+
+        let mbTotal = "860.36";
+
+        loadingText.textContent = `LOADING... ${mbDone} MB / ${mbTotal} MB`;
+
+      }
+
+      let fullBuffer = new Uint8Array(received);
+
+      let offset = 0;
+
+      for (let chunk of chunks) {
+
+        fullBuffer.set(chunk, offset);
+
+        offset += chunk.length;
+
+      }
+
+      return fullBuffer.buffer;
+
+    }
+ 
+    async function mergeFiles(fileParts) {
+
+      const buffers = await Promise.all(
+
+        fileParts.map((part) => fetchWithProgress(part))
+
       );
 
-      var Module = {
-        arguments: ["./game.love"],
-        INITIAL_MEMORY: 256000000,
-        printErr: console.error.bind(console),
-        canvas: (function () {
-          var c = document.getElementById("canvas");
-          c.addEventListener(
-            "webglcontextlost",
-            function (e) {
-              alert("WebGL context lost. You will need to reload the page.");
-              e.preventDefault();
-            },
-            false,
-          );
-          return c;
-        })(),
-        setStatus: function (text) {
-          var statusEl = document.getElementById("loading-status");
-          var overlay = document.getElementById("loading-overlay");
+      const mergedBlob = new Blob(buffers);
 
-          if (text) {
-            statusEl.textContent = text;
-          } else if (Module.remainingDependencies === 0) {
-            overlay.classList.add("hidden");
-            document.getElementById("loadingCanvas").style.display = "none";
-            document.getElementById("canvas").style.visibility = "visible";
-          }
-        },
-        totalDependencies: 0,
-        remainingDependencies: 0,
-        monitorRunDependencies: function (left) {
-          this.remainingDependencies = left;
-          this.totalDependencies = Math.max(this.totalDependencies, left);
+      return URL.createObjectURL(mergedBlob);
 
-          var fill = document.getElementById("progress-fill");
-          if (this.totalDependencies > 0) {
-            var pct =
-              ((this.totalDependencies - left) / this.totalDependencies) * 100;
-            fill.style.width = pct + "%";
-          }
+    }
+ 
+    function getParts(file, start, end) {
 
-          Module.setStatus(
-            left
-              ? "Preparing... (" +
-                  (this.totalDependencies - left) +
-                  "/" +
-                  this.totalDependencies +
-                  ")"
-              : "All downloads complete.",
-          );
-        },
+      let parts = [];
+
+      for (let i = start; i <= end; i++) {
+
+        parts.push(file + ".part" + i);
+
+      }
+
+      return parts;
+
+    }
+ 
+    (async () => {
+
+      const allParts = [
+
+        ...getParts("Build/hk.data", 1, 42),
+
+        ...getParts("Build/hk.wasm", 1, 2),
+
+      ];
+
+      const sizes = await Promise.all(allParts.map(getSize));
+
+      totalBytes = sizes.reduce((a, b) => a + b, 0);
+ 
+      const [dataUrl, wasmurl] = await Promise.all([
+
+        mergeFiles(getParts("Build/hk.data", 1, 42)),
+
+        mergeFiles(getParts("Build/hk.wasm", 1, 2)),
+
+      ]);
+ 
+      var buildUrl = "Build";
+
+      var loaderUrl = buildUrl + "/hk.loader.js";
+
+      var config = {
+
+        dataUrl: dataUrl,
+
+        frameworkUrl: buildUrl + "/hk.framework.js",
+
+        codeUrl: wasmurl,
+
+        streamingAssetsUrl: "https://jsdelivr.net",
+
+        companyName: "Team Cherry & Truffled",
+
+        productName: "Hollow Knight",
+
+        productVersion: "1.0",
+
       };
+ 
+      var container = document.querySelector("#unity-container");
 
-      Module.setStatus("Downloading...");
+      container.hidden = false;
 
-      window.onerror = function () {
-        Module.setStatus("Exception thrown, see JavaScript console");
-        Module.setStatus = function (text) {
-          if (text) Module.printErr("[post-exception status] " + text);
-        };
-      };
+      var canvas = document.querySelector("#unity-canvas");
 
-      var applicationLoad = function () {
-        Love(Module);
-      };
-    </script>
-    <script type="text/javascript" src="game.js"></script>
-    <script
-      async
-      type="text/javascript"
-      src="love.js"
-      onload="applicationLoad(this)"
-    ></script>
-  </body>
-</html>
+      var loadingBar = document.querySelector("#unity-loading-bar");
+
+      var progressBarFull = document.querySelector("#unity-progress-bar-full");
+
+      var mobileWarning = document.querySelector("#unity-mobile-warning");
+ 
+      if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+
+        container.className = "unity-mobile";
+
+        config.devicePixelRatio = 1;
+
+        mobileWarning.style.display = "block";
+
+        setTimeout(() => {
+
+          mobileWarning.style.display = "none";
+
+        }, 5000);
+
+      } else {
+
+        function resizeCanvas() {
+
+          canvas.width = window.innerWidth;
+
+          canvas.height = window.innerHeight;
+
+          canvas.style.width = window.innerWidth + "px";
+
+          canvas.style.height = window.innerHeight + "px";
+
+        }
+
+        resizeCanvas();
+
+        window.addEventListener("resize", resizeCanvas);
+
+      }
+ 
+      loadingBar.style.display = "block";
+
+      var script = document.createElement("script");
+
+      script.src = loaderUrl;
+
+      script.onload = () => {
+
+        createUnityInstance(canvas, config, (progress) => {
+
+          progressBarFull.style.width = 100 * progress + "%";
+
+        })
+
+          .then((unityInstance) => {
+
+            window.unityInstance = unityInstance;
+
+            loadingText.remove();
+
+            loadingBar.style.display = "none";
+
+            canvas.style.display = "block";
+
+          })
+
+ 
+.catch((message) => {
+
+alert(message);
+
+});
+
+};
+
+document.body.appendChild(script);
+
+})();
+ 
+function hkAlternarMenu() {
+
+document.getElementById('hk-save-panel').classList.toggle('oculto');
+
+}
+ 
+function toB64(u8) {
+
+const bytes = u8 instanceof Uint8Array ? u8 : new Uint8Array(u8);
+
+let s = '';
+
+const chunk = 0x8000;
+
+for (let i = 0; i < bytes.length; i += chunk) {
+
+s += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+
+}
+
+return btoa(s);
+
+}
+ 
+function fromB64(b64) {
+
+const s = atob(b64);
+
+const u8 = new Uint8Array(s.length);
+
+for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i);
+
+return u8;
+
+}
+ 
+function readIDBByName(dbName) {
+
+return new Promise((resolve) => {
+
+const req = indexedDB.open(dbName);
+
+req.onupgradeneeded = (ev) => {
+
+const db = ev.target.result;
+
+if (!db.objectStoreNames.contains('FILE_DATA')) {
+
+db.createObjectStore('FILE_DATA');
+
+}
+
+};
+
+req.onsuccess = (ev) => {
+
+const db = ev.target.result;
+
+if (!db.objectStoreNames.contains('FILE_DATA')) {
+
+db.close();
+
+return resolve(null);
+
+}
+
+const tx = db.transaction('FILE_DATA', 'readonly');
+
+const st = tx.objectStore('FILE_DATA');
+
+const kReq = st.getAllKeys();
+
+const vReq = st.getAll();
+
+tx.oncomplete = () => {
+
+const items = [];
+
+kReq.result.forEach((k, idx) => {
+
+const v = vReq.result[idx];
+
+if (v && v.contents != null) {
+
+items.push({
+
+k,
+
+t: v.timestamp ? new Date(v.timestamp).getTime() : Date.now(),
+
+m: v.mode || 33206,
+
+b64: toB64(v.contents)
+
+});
+
+}
+
+});
+
+db.close();
+
+resolve(items.length ? { name: dbName, items } : null);
+
+};
+
+tx.onerror = () => {
+
+db.close();
+
+resolve(null);
+
+};
+
+};
+
+req.onerror = () => resolve(null);
+
+});
+
+}
+ 
+async function hkExportarSave() {
+
+hkAviso("Guardando...");
+
+// Flush Unity's in-memory filesystem to IndexedDB before reading
+
+window.dispatchEvent(new Event("beforeunload"));
+
+await new Promise((r) => setTimeout(r, 400));
+ 
+const ls = {};
+
+for (let i = 0; i < localStorage.length; i++) {
+
+const clave = localStorage.key(i);
+
+ls[clave] = localStorage.getItem(clave);
+
+}
+ 
+const candidateNames = new Set(['/idbfs', 'idbfs']);
+
+if (indexedDB.databases) {
+
+try {
+
+const dbs = await indexedDB.databases();
+
+for (const info of dbs) {
+
+if (info && info.name) candidateNames.add(info.name);
+
+}
+
+} catch (e) {}
+
+}
+ 
+const idb = [];
+
+for (const name of candidateNames) {
+
+const dump = await readIDBByName(name);
+
+if (dump) idb.push(dump);
+
+}
+ 
+if (!idb.length && !Object.keys(ls).length) {
+
+hkAviso("Sin datos aún (sienta en un banco primero)");
+
+return;
+
+}
+ 
+const blob = new Blob([JSON.stringify({ ls, idb })], { type: "application/json" });
+
+const url = URL.createObjectURL(blob);
+
+const a = document.createElement("a");
+
+a.href = url;
+a.download = "hollow_knight_save.json";
+
+document.body.appendChild(a);
+a.click();
+
+a.remove();
+
+setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+hkAviso("Guardado");
+
+}
+ 
+function hkImportarSave(event) {
+
+const archivo = event.target.files[0];
+
+if (!archivo) return;
+
+const lector = new FileReader();
+
+lector.onload = async function(e) {
+
+try {
+
+const datos = JSON.parse(e.target.result);
+
+const ls = datos.ls || {};
+
+for (const clave in ls) {
+
+if (clave !== 'idb') localStorage.setItem(clave, ls[clave]);
+
+}
+
+if (Array.isArray(datos.idb)) {
+
+for (const dbDump of datos.idb) {
+
+const targetName = dbDump.name || '/idbfs';
+
+await new Promise((resolve) => {
+
+const req = indexedDB.open(targetName);
+
+req.onupgradeneeded = (ev) => {
+
+const db = ev.target.result;
+
+if (!db.objectStoreNames.contains('FILE_DATA')) {
+
+db.createObjectStore('FILE_DATA');
+
+}
+
+};
+
+req.onsuccess = (ev) => {
+
+const db = ev.target.result;
+
+if (!db.objectStoreNames.contains('FILE_DATA')) {
+
+db.close();
+
+return resolve();
+
+}
+
+const tx = db.transaction('FILE_DATA', 'readwrite');
+
+const st = tx.objectStore('FILE_DATA');
+
+for (const item of (dbDump.items || [])) {
+
+if (!item.k || !item.b64) continue;
+
+st.put({
+
+timestamp: new Date(item.t || Date.now()),
+
+mode: item.m || 33206,
+
+contents: fromB64(item.b64)
+
+}, item.k);
+
+}
+
+tx.oncomplete = () => { db.close(); resolve(); };
+
+tx.onerror = () => { db.close(); resolve(); };
+
+};
+
+req.onerror = () => resolve();
+
+});
+
+}
+
+}
+
+hkAviso("Cargando...");
+
+setTimeout(() => location.reload(), 700);
+
+} catch (err) {
+
+console.error(err);
+
+hkAviso("Error al cargar");
+
+}
+
+};
+
+lector.readAsText(archivo);
+
+event.target.value = "";
+
+}
+ 
+function hkAviso(texto) {
+
+const notif = document.getElementById('hk-notif');
+
+notif.textContent = texto;
+
+notif.style.opacity = '1';
+
+setTimeout(() => { notif.style.opacity = '0'; }, 2000);
+
+}
+ 
+// Periodically sync Unity's virtual filesystem to IndexedDB every 15 seconds
+
+setInterval(() => {
+
+window.dispatchEvent(new Event("beforeunload"));
+
+}, 15000);
+
+
+ 
+ 
+ 
